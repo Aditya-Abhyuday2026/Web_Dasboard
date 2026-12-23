@@ -59,6 +59,27 @@ test('passes form responses on with the form key only', async () => {
   ]);
 });
 
+test('sends a farmer form on, without the full Aadhaar number, and limits repeats', async () => {
+  const calls = [];
+  const fetcher = async (url, init) => {
+    calls.push([url, init.headers['X-Supervisor-Key'], JSON.parse(init.body).responses[0]]);
+    return Response.json({ success: true, data: { added: 1, unreadable: 0 } });
+  };
+  await run({ backendUrl: 'https://api.test', apiKey: 'the-secret', fetcher }, async (base) => {
+    const post = (body) => fetch(`${base}/api/form`, { method: 'POST', body: JSON.stringify(body) });
+    assert.equal((await fetch(`${base}/form`)).status, 200);
+    assert.equal((await post({ id: ID, answers: { 77190581: '234567890123', 1257597188: 'Asha' } })).status, 200);
+    assert.equal((await post({ id: ID, answers: {}, website: 'spam' })).status, 200);
+    assert.equal((await post({ id: 'x', answers: {} })).status, 400);
+    for (let i = 0; i < 17; i += 1) await post({ id: 'x' });
+    assert.equal((await post({ id: ID, answers: {} })).status, 429);
+  });
+  assert.equal(calls.length, 1);
+  const [url, key, { id, answers }] = calls[0];
+  assert.deepEqual([url, key, id], ['https://api.test/api/v1/supervisor/form-responses', 'the-secret', `web-${ID}`]);
+  assert.deepEqual(answers, { 77190581: '0123', 1257597188: 'Asha' });
+});
+
 test('serves only its own files and routes', async () => {
   await run({ backendUrl: 'https://api.test', apiKey: 'k', fetcher: () => assert.fail('no call') }, async (base) => {
     for (const path of ['/.env', '/server.js', '/public/../.env', '/api/requests/x/assignment', '/api/auth/me']) {

@@ -1,0 +1,27 @@
+.farmer header{justify-content:space-between;padding:12px max(16px,calc(50vw - 320px))}
+.farmer .brand strong{font-size:20px}
+.languages{display:flex;gap:4px}
+.languages button{background:none;border:0;color:#fff;border-radius:10px;padding:6px 14px}
+.languages button[aria-pressed=true]{background:#fff;color:#0E5A61;font-weight:700}
+.farmer main{max-width:672px;padding:24px 16px 56px;font-size:18px}
+.farmer h1{font-size:28px;line-height:1.25;margin-bottom:10px;text-wrap:balance}
+#intro{color:var(--muted)}
+.farmer h2{font-size:21px;margin:36px 0 4px;color:var(--teal-deep)}
+fieldset{border:0;margin:0;padding:0}
+.question{padding:16px 0 4px}
+fieldset.question{padding:0 0 4px;margin-top:20px}
+.question>label:not(.choice),.question legend{display:block;font-weight:700;padding:0}
+.question .help{color:var(--muted);font-size:16px}
+.question input:not([type=radio],[type=checkbox]),.question select,.question textarea{display:block;width:100%;min-height:52px;margin-top:8px;padding:10px 14px;border:1px solid var(--muted);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+.question textarea{min-height:110px;resize:vertical}
+.choice{display:flex;align-items:center;gap:14px;min-height:52px;margin-top:8px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer}
+.choice:has(:checked){border-color:var(--teal);background:var(--teal-soft)}
+.choice input{flex:none;width:22px;height:22px;min-height:0;accent-color:var(--teal)}
+.star,.error,#problem{color:var(--red)}
+.error{font-weight:500;margin-top:6px}
+.wrong input:not([type=radio],[type=checkbox]),.wrong select,.wrong textarea,.wrong .choice{border-color:var(--red)}
+#problem{background:var(--red-soft);border-radius:10px;padding:12px 16px;margin-top:20px}
+#submit{width:100%;min-height:56px;margin-top:24px;font-size:19px}
+#done{background:var(--green-soft);border-radius:14px;padding:24px;margin-top:24px;outline:0}
+#done button{margin-top:18px;background:var(--card)}
+.extra{position:absolute;left:-9999px}

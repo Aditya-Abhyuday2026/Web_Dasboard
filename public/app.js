@@ -133,7 +133,7 @@ function renderList() {
   if (!items.length) {
     $('list').replaceChildren(state.data.requests.length
       ? empty('Nothing here', 'No request matches these filters.')
-      : empty('No requests yet', 'New Google Form and mobile app requests appear here.'));
+      : empty('No requests yet', 'New form and mobile app requests appear here.'));
     return;
   }
   $('list').replaceChildren(...items.map((r) =>
@@ -173,7 +173,7 @@ function renderDetail() {
   $('detail').replaceChildren(
     h('button', { type: 'button', className: 'plain back', onclick: () => open(null) }, 'Back to list'),
     h('div', { className: 'head' },
-      h('div', {}, h('h2', {}, r.farmerName), h('p', { className: 'muted' }, `${r.requestNumber} · ${SOURCES[r.source]} · ${dayTime(r.createdAt)}`)),
+      h('div', {}, h('h2', {}, r.farmerName), h('p', { className: 'muted' }, `${r.requestNumber} · ${f?.responseId.startsWith('web-') ? 'Web form' : SOURCES[r.source]} · ${dayTime(r.createdAt)}`)),
       tag(stage)),
     assignBlock(r, stage),
     h('h3', {}, 'Farmer'),

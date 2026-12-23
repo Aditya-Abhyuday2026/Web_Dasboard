@@ -11,6 +11,10 @@ const FILES = {
   '/': ['public/index.html', 'text/html; charset=utf-8'],
   '/app.js': ['public/app.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['public/style.css', 'text/css; charset=utf-8'],
+  '/form': ['public/form.html', 'text/html; charset=utf-8'],
+  '/form.js': ['public/form.js', 'text/javascript; charset=utf-8'],
+  '/form-questions.js': ['public/form-questions.js', 'text/javascript; charset=utf-8'],
+  '/form.css': ['public/form.css', 'text/css; charset=utf-8'],
   '/icon.svg': ['public/icon.svg', 'image/svg+xml'],
 };
 const HEADERS = {
@@ -22,6 +26,26 @@ const HEADERS = {
     "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 const ASSIGNMENT = /^\/api\/requests\/([0-9a-f-]{36})\/assignment$/;
+
+// Aadhaar questions (Gujarati, English): never more than the last 4 digits go further.
+const AADHAAR_ITEMS = ['727873533', '77190581'];
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const FORM_WINDOW_MS = 10 * 60_000;
+const FORM_LIMIT = 20;
+
+/** Allows each address FORM_LIMIT form submissions per 10 minutes. */
+function createLimiter() {
+  let counts = new Map();
+  let started = Date.now();
+  return (address) => {
+    if (Date.now() - started > FORM_WINDOW_MS) {
+      counts = new Map();
+      started = Date.now();
+    }
+    counts.set(address, (counts.get(address) ?? 0) + 1);
+    return counts.get(address) <= FORM_LIMIT;
+  };
+}
 
 const failure = (code, message) => ({ success: false, error: { code, message } });
 
@@ -41,6 +65,8 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
   const assets = Object.fromEntries(
     Object.entries(FILES).map(([path, [name, type]]) => [path, { body: readFileSync(file(name)), type }]),
   );
+
+  const allowForm = createLimiter();
 
   return createServer(async (req, res) => {
     const send = (status, body, type = 'application/json; charset=utf-8') => {
@@ -82,6 +108,18 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
       }
       if (method === 'GET' && url.pathname === '/api/overview') {
         return await forward('/supervisor/overview');
+      }
+      // The farmers' own form page (/form): one submission, no key in the browser.
+      if (method === 'POST' && url.pathname === '/api/form') {
+        const address = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress).split(',')[0];
+        if (!allowForm(address)) return send(429, failure('RATE_LIMITED', 'Too many forms. Try again later.'));
+        const { id, answers, website } = JSON.parse(await readBody(req, 30_000));
+        // Only programs fill in the hidden "website" field.
+        if (website) return send(200, { success: true, data: { added: 0, unreadable: 0 } });
+        if (!UUID.test(id) || !answers || typeof answers !== 'object') throw new Error('Not a form');
+        for (const item of AADHAAR_ITEMS) if (answers[item]) answers[item] = String(answers[item]).slice(-4);
+        const response = { id: `web-${id}`, submittedAt: new Date().toISOString(), answers };
+        return await forward('/supervisor/form-responses', 'POST', JSON.stringify({ responses: [response] }));
       }
       // The Google Form script. It sends its own key, which the backend checks.
       if (method === 'POST' && url.pathname === '/api/form-responses') {

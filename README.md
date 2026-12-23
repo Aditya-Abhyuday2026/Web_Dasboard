@@ -27,6 +27,16 @@ The key can only add responses; it cannot read anything.
 
 Aadhaar numbers: the script sends only the last 4 digits. The full number stays in Google.
 
+## Or use the form in this dashboard
+
+`/form` (for example <https://krushi-shetra-dashboard.onrender.com/form>) has the same questions in
+Gujarati and English, and sends each answer straight to the dashboard. It needs no Google account or
+script. `/form?lang=en` opens in English. The questions are in `public/form-questions.js`.
+
+Google keeps no copy of these answers, so they are lost when the backend restarts until it has a
+database. Also, anyone with this link can find the dashboard, which has no login: add one before
+sharing the link with farmers.
+
 ## 2. Run it on your computer
 
 `.env` here already has the key that matches `backend/.env`. Start the backend, then in this folder:

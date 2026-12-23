@@ -15,6 +15,7 @@ nav button{background:none;border:0;color:#fff;padding:6px 14px;border-radius:10
 nav button[aria-current]{background:#fff;color:#0E5A61;font-weight:700}
 nav b{font-weight:500;opacity:.8}
 .sync{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:14px}
+.sync a{color:#fff}
 .sync button{background:none;border:1px solid #ffffff80;color:#fff;border-radius:10px;padding:6px 14px}
 #alert{background:var(--red-soft);color:var(--red);padding:12px max(20px,calc(50vw - 680px));font-weight:500}
 main{max-width:1400px;margin:auto;padding:20px}
