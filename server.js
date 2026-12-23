@@ -25,13 +25,15 @@ const ASSIGNMENT = /^\/api\/requests\/([0-9a-f-]{36})\/assignment$/;
 
 const failure = (code, message) => ({ success: false, error: { code, message } });
 
-async function readBody(req, limit = 2000) {
-  let body = '';
+async function readBody(req, limit) {
+  const chunks = [];
+  let size = 0;
   for await (const chunk of req) {
-    body += chunk;
-    if (body.length > limit) throw new Error('Body too large');
+    size += chunk.length;
+    if (size > limit) throw new Error('Body too large');
+    chunks.push(chunk);
   }
-  return body;
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
@@ -45,20 +47,20 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
       res.writeHead(status, { ...HEADERS, 'Content-Type': type, 'Cache-Control': 'no-store' });
       res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
     };
-    const forward = async (path, method = 'GET', body) => {
+    const forward = async (path, method = 'GET', body, keyHeader = { 'X-Supervisor-Key': apiKey }) => {
       if (!origin || !apiKey) {
         return send(503, failure('NOT_CONFIGURED', 'Set BACKEND_URL and SUPERVISOR_API_KEY for the dashboard.'));
       }
       try {
-        const answer = await fetcher(`${origin}/api/v1/supervisor${path}`, {
+        const answer = await fetcher(`${origin}/api/v1${path}`, {
           method,
-          headers: { 'X-Supervisor-Key': apiKey, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+          headers: { ...keyHeader, ...(body ? { 'Content-Type': 'application/json' } : {}) },
           body,
           // A sleeping Render backend takes up to a minute to wake.
           signal: AbortSignal.timeout(90_000),
         });
         const json = await answer.json();
-        if (answer.status === 401) {
+        if (answer.status === 401 && keyHeader['X-Supervisor-Key']) {
           return send(502, failure('BAD_KEY', 'The backend refused the dashboard key. SUPERVISOR_API_KEY must be the same in both.'));
         }
         if (answer.status === 404 && json?.error?.message === 'Endpoint not found') {
@@ -79,15 +81,21 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
         return send(200, assets[url.pathname].body, assets[url.pathname].type);
       }
       if (method === 'GET' && url.pathname === '/api/overview') {
-        return await forward(`/overview${url.searchParams.get('refresh') === '1' ? '?refresh=1' : ''}`);
+        return await forward('/supervisor/overview');
+      }
+      // The Google Form script. It sends its own key, which the backend checks.
+      if (method === 'POST' && url.pathname === '/api/form-responses') {
+        const formKey = req.headers['x-form-key'];
+        if (!formKey) return send(401, failure('UNAUTHENTICATED', 'Send the form key as X-Form-Key.'));
+        return await forward('/forms/responses', 'POST', await readBody(req, 90_000), { 'X-Form-Key': formKey });
       }
       const match = ASSIGNMENT.exec(url.pathname);
-      if (match && method === 'DELETE') return await forward(`/requests/${match[1]}/assignment`, 'DELETE');
+      if (match && method === 'DELETE') return await forward(`/supervisor/requests/${match[1]}/assignment`, 'DELETE');
       if (match && method === 'PUT') {
         if (!req.headers['content-type']?.startsWith('application/json')) {
           return send(415, failure('BAD_REQUEST', 'Send JSON.'));
         }
-        return await forward(`/requests/${match[1]}/assignment`, 'PUT', await readBody(req));
+        return await forward(`/supervisor/requests/${match[1]}/assignment`, 'PUT', await readBody(req, 2000));
       }
       return send(404, failure('NOT_FOUND', 'Not found'));
     } catch {

@@ -42,6 +42,23 @@ test('forwards calls with the key and never shows the key to the browser', async
   ]);
 });
 
+test('passes form responses on with the form key only', async () => {
+  const calls = [];
+  const fetcher = async (url, init) => {
+    calls.push([url, init.headers, init.body]);
+    return Response.json({ success: true, data: { added: 1 } });
+  };
+  await run({ backendUrl: 'https://api.test', apiKey: 'the-secret', fetcher }, async (base) => {
+    const post = (headers, body) => fetch(`${base}/api/form-responses`, { method: 'POST', headers, body });
+    assert.equal((await post({}, '{}')).status, 401);
+    assert.equal((await post({ 'X-Form-Key': 'k' }, 'x'.repeat(90_001))).status, 400);
+    assert.equal((await post({ 'X-Form-Key': 'k' }, '{"name":"રમેશ"}')).status, 200);
+  });
+  assert.deepEqual(calls, [
+    ['https://api.test/api/v1/forms/responses', { 'X-Form-Key': 'k', 'Content-Type': 'application/json' }, '{"name":"રમેશ"}'],
+  ]);
+});
+
 test('serves only its own files and routes', async () => {
   await run({ backendUrl: 'https://api.test', apiKey: 'k', fetcher: () => assert.fail('no call') }, async (base) => {
     for (const path of ['/.env', '/server.js', '/public/../.env', '/api/requests/x/assignment', '/api/auth/me']) {

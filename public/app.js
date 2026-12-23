@@ -44,7 +44,7 @@ async function load(force = false) {
   if (force || !state.data) $('sync').textContent = 'Loading…';
   $('refresh').disabled = force;
   try {
-    const data = await api(`/api/overview${force ? '?refresh=1' : ''}`);
+    const data = await api('/api/overview');
     if (mine === version) show(data);
   } catch (error) {
     if (mine === version) {
@@ -61,11 +61,11 @@ function show(data) {
   const changed = JSON.stringify([data.requests, data.pilots, data.enquiries]) !==
     JSON.stringify(state.data && [state.data.requests, state.data.pilots, state.data.enquiries]);
   state.data = data;
-  alertText(data.form.error);
+  alertText(null);
   const skipped = data.form.skipped ? ` · ${data.form.skipped} unreadable` : '';
-  $('sync').textContent = !data.form.configured
-    ? 'Google Form not connected'
-    : data.form.lastSyncedAt ? `Form checked ${dayTime(data.form.lastSyncedAt)}${skipped}` : '';
+  $('sync').textContent = data.form.lastReceivedAt
+    ? `Form data received ${dayTime(data.form.lastReceivedAt)}${skipped}`
+    : 'No form data received yet';
   // Redrawing only on change keeps the scroll position and what is being typed.
   if (changed) render();
 }

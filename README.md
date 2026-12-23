@@ -5,33 +5,25 @@ mobile app, and lets the supervisor assign each request to a pilot. The request 
 that pilot's app.
 
 ```
-Google Forms ──► Apps Script ──► Backend ◄── Dashboard (this folder, on Render)
-                                    ▲
-                                    └────── Mobile app (pilot, farmer)
+Google Forms ──► form script ──► Dashboard (this folder, on Render) ──► Backend ◄── Mobile app
 ```
 
 The dashboard keeps no data. It asks the backend, so **the backend must be running at an address
 Render can reach**.
 
-## 1. Connect the Google Forms (once, about 10 minutes)
+## 1. Connect the Google Forms (once, done by the owner of the forms)
 
-1. Open <https://script.google.com> with the Google account that owns the forms → **New project**.
-2. Delete what is there and paste all of [`google-form/Code.gs`](google-form/Code.gs).
-3. At the top, replace the two `PASTE …` texts with the **edit** links of the Gujarati and the
-   English form. Open the form for editing and copy the address; it ends in `/edit`. The link you
-   send to farmers does not work here.
-4. Choose `setup` next to **Run**, press **Run** and allow access. The log shows both form titles
-   and a line `GOOGLE_FORM_FEED_KEY=…`. Copy that key.
-5. **Deploy → New deployment → Web app**. Execute as: **Me**. Who has access: **Anyone**. Press
-   **Deploy** and copy the web app address (it ends in `/exec`). Without the key it returns nothing.
-6. Put both values in the backend's `.env` and restart the backend:
+1. Set `GOOGLE_FORM_KEY` in `backend/.env` (32 or more random characters) and restart the backend.
+2. Copy [`google-form/Code.gs`](google-form/Code.gs), put the same key in `FORM_KEY`, and send it
+   privately to the owner of the forms. Never commit the key to GitHub.
+3. The owner opens <https://script.google.com> → **New project**, pastes the script, and puts in the
+   two form **edit** links (they end in `/edit`; the link farmers open does not work).
+4. The owner chooses `setup` next to **Run**, presses **Run** and allows access. The log shows the
+   form titles and how many responses were sent.
 
-   ```
-   GOOGLE_FORM_FEED_URL=https://script.google.com/macros/s/…/exec
-   GOOGLE_FORM_FEED_KEY=…
-   ```
-
-After changing `Code.gs`, publish it again: **Deploy → Manage deployments → Edit → New version**.
+The API behind it, for any other sender: `POST https://krushi-shetra-dashboard.onrender.com/api/form-responses`
+with the header `X-Form-Key` and `{"responses":[{"id","submittedAt","answers":{"<question id>":"…"}}]}`.
+The key can only add responses; it cannot read anything.
 
 Aadhaar numbers: the script sends only the last 4 digits. The full number stays in Google.
 
@@ -69,7 +61,8 @@ another.
 - With `SUPERVISOR_API_KEY` set in the backend, a pilot sees only the new requests assigned to
   them. Remove it and every pilot sees all new requests, as before.
 - The pilot sees a new assignment after login or after pulling the list down to refresh.
-- The form is read again at most every 30 seconds, or at once with **Refresh**.
+- The script sends a response when the farmer submits, and re-sends the last 60 days every 10
+  minutes. Each response is added only once.
 - Area is converted for the app and the price: 1 acre = 2.5 vigha, 1 hectare = 6.18 vigha,
   1 bigha = 1 vigha. Change `AREA_UNITS` in `backend/src/modules/forms/googleForm.mapping.ts` if
   your area uses another measure.
