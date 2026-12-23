@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Krushi Shetra dashboard</title>
+<link rel="icon" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta+Vaani:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/icon.svg" alt="" width="36" height="36"><h1>Krushi Shetra <span>Supervisor</span></h1></div>
+  <nav aria-label="Sections">
+    <button type="button" data-tab="requests">Requests <b id="n-requests"></b></button>
+    <button type="button" data-tab="pilots">Pilots <b id="n-pilots"></b></button>
+    <button type="button" data-tab="enquiries">Questions <b id="n-enquiries"></b></button>
+  </nav>
+  <div class="sync"><span id="sync" role="status"></span><button type="button" id="refresh">Refresh</button></div>
+</header>
+<div id="alert" role="alert" hidden></div>
+<main>
+  <section id="requests">
+    <div class="filters" id="filters" hidden>
+      <div id="statuses" role="group" aria-label="Filter by status"></div>
+      <select id="district" aria-label="District"></select>
+      <input id="search" type="search" placeholder="Search name, mobile, village or number" aria-label="Search requests">
+    </div>
+    <div class="split">
+      <div id="list" aria-label="Farmer requests"></div>
+      <aside id="detail" aria-label="Request details" hidden></aside>
+    </div>
+  </section>
+  <section id="pilots" hidden></section>
+  <section id="enquiries" hidden></section>
+</main>
+<div id="toast" role="status" hidden></div>
+<script src="/app.js" type="module"></script>
+</body>
+</html>

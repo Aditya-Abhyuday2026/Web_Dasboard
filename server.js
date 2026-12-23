@@ -1,0 +1,106 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * Serves the dashboard page and forwards its few calls to the Krushi Shetra backend. The
+ * supervisor key is added here, so it never reaches the browser. No packages to install.
+ */
+const file = (name) => fileURLToPath(new URL(name, import.meta.url));
+const FILES = {
+  '/': ['public/index.html', 'text/html; charset=utf-8'],
+  '/app.js': ['public/app.js', 'text/javascript; charset=utf-8'],
+  '/style.css': ['public/style.css', 'text/css; charset=utf-8'],
+  '/icon.svg': ['public/icon.svg', 'image/svg+xml'],
+};
+const HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'X-Robots-Tag': 'noindex, nofollow',
+  'Content-Security-Policy':
+    "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+};
+const ASSIGNMENT = /^\/api\/requests\/([0-9a-f-]{36})\/assignment$/;
+
+const failure = (code, message) => ({ success: false, error: { code, message } });
+
+async function readBody(req, limit = 2000) {
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > limit) throw new Error('Body too large');
+  }
+  return body;
+}
+
+export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
+  const origin = (backendUrl ?? '').trim().replace(/\/+$/, '').replace(/\/api\/v1$/, '');
+  const assets = Object.fromEntries(
+    Object.entries(FILES).map(([path, [name, type]]) => [path, { body: readFileSync(file(name)), type }]),
+  );
+
+  return createServer(async (req, res) => {
+    const send = (status, body, type = 'application/json; charset=utf-8') => {
+      res.writeHead(status, { ...HEADERS, 'Content-Type': type, 'Cache-Control': 'no-store' });
+      res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+    };
+    const forward = async (path, method = 'GET', body) => {
+      if (!origin || !apiKey) {
+        return send(503, failure('NOT_CONFIGURED', 'Set BACKEND_URL and SUPERVISOR_API_KEY for the dashboard.'));
+      }
+      try {
+        const answer = await fetcher(`${origin}/api/v1/supervisor${path}`, {
+          method,
+          headers: { 'X-Supervisor-Key': apiKey, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+          body,
+          // A sleeping Render backend takes up to a minute to wake.
+          signal: AbortSignal.timeout(90_000),
+        });
+        const json = await answer.json();
+        if (answer.status === 401) {
+          return send(502, failure('BAD_KEY', 'The backend refused the dashboard key. SUPERVISOR_API_KEY must be the same in both.'));
+        }
+        if (answer.status === 404 && json?.error?.message === 'Endpoint not found') {
+          return send(502, failure('BACKEND_OFF', 'The backend has no supervisor access. Set SUPERVISOR_API_KEY in the backend and restart it.'));
+        }
+        return send(answer.status, json);
+      } catch (error) {
+        console.error('Backend call failed:', error?.message);
+        return send(502, failure('BACKEND_UNREACHABLE', 'Cannot reach the Krushi Shetra backend. Check that it is running.'));
+      }
+    };
+
+    try {
+      const url = new URL(req.url ?? '/', 'http://dashboard');
+      const method = req.method ?? 'GET';
+      if (method === 'GET' && url.pathname === '/healthz') return send(200, { ok: true });
+      if (method === 'GET' && assets[url.pathname]) {
+        return send(200, assets[url.pathname].body, assets[url.pathname].type);
+      }
+      if (method === 'GET' && url.pathname === '/api/overview') {
+        return await forward(`/overview${url.searchParams.get('refresh') === '1' ? '?refresh=1' : ''}`);
+      }
+      const match = ASSIGNMENT.exec(url.pathname);
+      if (match && method === 'DELETE') return await forward(`/requests/${match[1]}/assignment`, 'DELETE');
+      if (match && method === 'PUT') {
+        if (!req.headers['content-type']?.startsWith('application/json')) {
+          return send(415, failure('BAD_REQUEST', 'Send JSON.'));
+        }
+        return await forward(`/requests/${match[1]}/assignment`, 'PUT', await readBody(req));
+      }
+      return send(404, failure('NOT_FOUND', 'Not found'));
+    } catch {
+      return send(400, failure('BAD_REQUEST', 'Bad request'));
+    }
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (existsSync(file('.env'))) process.loadEnvFile(file('.env'));
+  const port = Number(process.env.PORT) || 4000;
+  createDashboard({
+    backendUrl: process.env.BACKEND_URL,
+    apiKey: process.env.SUPERVISOR_API_KEY?.trim(),
+  }).listen(port, () => console.log(`Supervisor dashboard: http://localhost:${port}`));
+}
