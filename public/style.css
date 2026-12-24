@@ -16,6 +16,7 @@ nav button[aria-current]{background:#fff;color:#0E5A61;font-weight:700}
 nav b{font-weight:500;opacity:.8}
 .sync{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:14px}
 .sync a{color:#fff}
+.sync button,.menu summary{white-space:nowrap}
 .sync button{background:none;border:1px solid #ffffff80;color:#fff;border-radius:10px;padding:6px 14px}
 #alert{background:var(--red-soft);color:var(--red);padding:12px max(20px,calc(50vw - 680px));font-weight:500}
 main{max-width:1400px;margin:auto;padding:20px}
@@ -71,7 +72,8 @@ tr:last-child td{border-bottom:0}
   #detail{position:static;max-height:none}
   .split:not(.open) #detail,.split.open #list,.filters:has(+.open){display:none}
   .back{display:inline-block}
-  .sync{margin-left:0;width:100%;justify-content:space-between}
+  .sync{margin-left:0;width:100%;flex-wrap:wrap}
+  .sync #sync{order:9;width:100%}.sync #refresh{margin-left:auto}
 }
 @media(max-width:620px){
   main{padding:14px}nav{width:100%}nav button{flex:1;padding:6px}
@@ -80,3 +82,38 @@ tr:last-child td{border-bottom:0}
   td{display:grid;grid-template-columns:110px minmax(0,1fr);border:0;padding:3px 0;text-align:left!important}
   td::before{content:attr(data-l);color:var(--muted)}
 }
+.field{border:0;margin:16px 0 0;padding:0}
+.field label,.field legend{display:block;font-weight:500;padding:0}
+.field small,.help{color:var(--muted);font-weight:400;font-size:14px}
+.field input:not([type=checkbox]),.field select{display:block;width:100%;min-height:48px;margin-top:4px;border-color:var(--muted)}
+.field input[type=file]{padding:9px 12px}
+.field [aria-invalid=true]{border-color:var(--red)}
+.star,.field .error,.problem{color:var(--red)}
+.field .error{font-size:15px;margin-top:4px}
+.problem{background:var(--red-soft);border-radius:10px;padding:12px 16px;margin-top:20px}
+form>.primary{width:100%;min-height:52px;margin-top:24px}
+.secret{position:relative}
+.secret input{padding-right:72px}
+.show{position:absolute;right:4px;top:2px;background:none;border:0;color:var(--teal-deep);font-weight:500;padding:4px 12px}
+.drone{border:1px solid var(--line);background:var(--card);border-radius:12px;margin:16px 0 0;padding:2px 16px 18px}
+.drone legend{float:left;width:100%;font-weight:700;padding-top:14px}
+.drone legend+*{clear:both}
+.choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.choices label{display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 14px;border:1px solid var(--muted);border-radius:10px;cursor:pointer}
+.choices label:has(:checked){border-color:var(--teal);background:var(--teal-soft)}
+.choices input{min-height:0;width:20px;height:20px;accent-color:var(--teal)}
+dialog{width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:16px;padding:24px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0009}
+dialog h2{font-size:24px}dialog h3{font-size:18px;margin:26px 0 0;color:var(--teal-deep)}
+.columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 20px;align-items:start}
+.bar{display:flex;justify-content:flex-end;margin-bottom:16px}
+.menu{position:relative}
+.menu summary{cursor:pointer;min-height:44px;display:flex;align-items:center;padding:0 14px;border:1px solid #ffffff80;border-radius:10px;font-size:16px;list-style:none}
+.menu summary::-webkit-details-marker{display:none}
+.menu summary::after{content:"";width:8px;height:8px;margin:-4px 0 0 10px;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.menu div{position:absolute;right:0;top:calc(100% + 6px);z-index:5;display:grid;min-width:200px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 8px 24px #0003}
+.menu div button{border:0;color:inherit;text-align:left;font-size:16px}
+.menu div button:hover{background:var(--teal-soft)}
+.choices.many{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 8px;max-height:270px;overflow:auto;border:1px solid var(--muted);border-radius:10px;padding:6px;background:var(--card)}
+.choices.many label{border:0;min-height:44px;padding:4px 8px}
+#my-districts{max-width:260px;padding:8px 10px;font-size:14px;color:var(--muted);border-bottom:1px solid var(--line);margin-bottom:4px}

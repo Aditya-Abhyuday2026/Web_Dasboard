@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 300">
+<defs>
+<pattern id="a" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M0 8h16" stroke="#0A454B" stroke-width="2" opacity=".45"/></pattern>
+<pattern id="b" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M8 0v16" stroke="#5B3A05" stroke-width="2" opacity=".4"/></pattern>
+</defs>
+<g fill="#2F7F78"><rect x="0" y="0" width="160" height="140" rx="16"/><rect x="180" y="160" width="150" height="140" rx="16"/><rect x="350" y="160" width="170" height="140" rx="16"/></g>
+<g fill="#B98431"><rect x="180" y="0" width="110" height="140" rx="16"/><rect x="0" y="160" width="160" height="140" rx="16"/></g>
+<rect x="310" y="0" width="210" height="140" rx="16" fill="#5F8F3C"/>
+<g fill="url(#a)"><rect width="160" height="140" rx="16"/><rect x="180" y="160" width="150" height="140" rx="16"/><rect x="310" width="210" height="140" rx="16"/></g>
+<g fill="url(#b)"><rect x="180" width="110" height="140" rx="16"/><rect y="160" width="160" height="140" rx="16"/><rect x="350" y="160" width="170" height="140" rx="16"/></g>
+<path d="M40 262V206H250V70H470V36" fill="none" stroke="#E7F1F0" stroke-width="4" stroke-dasharray="2 12" stroke-linecap="round"/>
+<circle cx="40" cy="262" r="9" fill="#F2A93B"/>
+<g transform="translate(250 138)" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round"><path d="M-26-26 26 26M26-26-26 26"/><g fill="#0E5A61"><circle cx="-30" cy="-30" r="15"/><circle cx="30" cy="-30" r="15"/><circle cx="-30" cy="30" r="15"/><circle cx="30" cy="30" r="15"/></g><rect x="-13" y="-13" width="26" height="26" rx="7" fill="#F2A93B"/></g>
+</svg>

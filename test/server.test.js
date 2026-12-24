@@ -29,7 +29,7 @@ test('forwards calls with the key and never shows the key to the browser', async
       body: '{"pilotId":"p"}',
     });
     await fetch(`${base}/api/requests/${ID}/assignment`, { method: 'DELETE' });
-    for (const path of ['/', '/app.js', '/style.css']) {
+    for (const path of ['/', '/app.js', '/style.css', '/login', '/register', '/admin', '/ui.js', '/account.js', '/admin.js', '/add-pilot.js']) {
       const answer = await fetch(base + path);
       assert.equal(answer.status, 200);
       assert.ok(!(await answer.text()).includes('the-secret'));
@@ -115,4 +115,71 @@ test('explains configuration and connection problems', async () => {
   assert.equal(await code({}), 'NOT_CONFIGURED');
   assert.equal(await code({ ...backend, fetcher: async () => { throw new Error('down'); } }), 'BACKEND_UNREACHABLE');
   assert.equal(await code({ ...backend, fetcher: async () => Response.json({}, { status: 401 }) }), 'BAD_KEY');
+});
+
+test('keeps logins in protected cookies and sends each to its own part of the backend', async () => {
+  const calls = [];
+  const fetcher = async (url, init) => {
+    calls.push([init.method, url.replace('https://api.test/api/v1/supervisor', ''), init.headers['X-Staff-Session']]);
+    return Response.json({ success: true, data: { token: 'tok.en', expiresAt: 'x' } });
+  };
+  await run({ backendUrl: 'https://api.test', apiKey: 'the-secret', fetcher }, async (base) => {
+    const post = (path, headers = {}) =>
+      fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: '{}' });
+    const start = await fetch(`${base}/`, { redirect: 'manual' });
+    assert.deepEqual([start.status, start.headers.get('location')], [302, '/login']);
+    assert.equal((await fetch(`${base}/`, { headers: { Cookie: 'ks_supervisor=a.b' }, redirect: 'manual' })).status, 200);
+
+    const login = await post('/api/login', { 'X-Forwarded-Proto': 'https' });
+    assert.equal(login.headers.get('set-cookie'), 'ks_supervisor=tok.en; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200; Secure');
+    assert.deepEqual(await login.json(), { success: true, data: {} });
+    assert.match((await post('/api/admin/login')).headers.get('set-cookie'), /^ks_admin=tok\.en; HttpOnly/);
+    assert.match((await post('/api/logout')).headers.get('set-cookie'), /^ks_supervisor=; .*Max-Age=0/);
+
+    const Cookie = 'ks_supervisor=sup.1; ks_admin=adm.1';
+    await fetch(`${base}/api/overview`, { headers: { Cookie } });
+    await post('/api/pilots', { Cookie });
+    await post('/api/change-password', { Cookie });
+    await fetch(`${base}/api/admin/supervisors`, { headers: { Cookie } });
+    await fetch(`${base}/api/admin/supervisors/${ID}/status`, { method: 'PUT', headers: { Cookie, 'Content-Type': 'application/json' }, body: '{}' });
+    await fetch(`${base}/api/admin/certificates/${ID}`, { headers: { Cookie } });
+    for (const path of ['/api/login', '/api/register', '/api/pilots', '/api/logout', '/api/uploads']) {
+      assert.equal((await post(path, { 'Content-Type': 'text/plain' })).status, 415, path);
+    }
+  });
+  assert.deepEqual(calls, [
+    ['POST', '/login', undefined],
+    ['POST', '/admin/login', undefined],
+    ['GET', '/overview', 'sup.1'],
+    ['POST', '/pilots', 'sup.1'],
+    ['POST', '/change-password', 'sup.1'],
+    ['GET', '/admin/supervisors', 'adm.1'],
+    ['PUT', `/admin/supervisors/${ID}/status`, 'adm.1'],
+    ['GET', `/admin/certificates/${ID}`, 'adm.1'],
+  ]);
+});
+
+test('passes files both ways and login errors on', async () => {
+  let answer = Response.json({ success: true, data: { uploadId: ID } }, { status: 201 });
+  const calls = [];
+  const fetcher = async (url, init) => {
+    calls.push([url, init.headers['Content-Type'], init.body?.length]);
+    return answer;
+  };
+  await run({ backendUrl: 'https://api.test', apiKey: 'k', fetcher }, async (base) => {
+    const upload = (body) => fetch(`${base}/api/uploads?purpose=DRONE_CERTIFICATE&fileName=a%20b.pdf&x=1`, {
+      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body,
+    });
+    assert.equal((await upload(Buffer.from([0, 255, 1]))).status, 201);
+    assert.equal((await upload(Buffer.alloc(5 * 1024 * 1024 + 1))).status, 400);
+    answer = new Response(Buffer.from([1, 255]), { headers: { 'Content-Type': 'application/pdf' } });
+    const file = await fetch(`${base}/api/admin/certificates/${ID}`);
+    assert.equal(file.headers.get('content-type'), 'application/pdf');
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), Buffer.from([1, 255]));
+    answer = Response.json({ success: false, error: { code: 'TOKEN_EXPIRED' } }, { status: 401 });
+    assert.equal((await fetch(`${base}/api/overview`)).status, 401);
+  });
+  assert.deepEqual(calls[0], [
+    'https://api.test/api/v1/supervisor/uploads?purpose=DRONE_CERTIFICATE&fileName=a+b.pdf', 'application/octet-stream', 3,
+  ]);
 });

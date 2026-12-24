@@ -18,7 +18,8 @@
     <button type="button" data-tab="pilots">Pilots <b id="n-pilots"></b></button>
     <button type="button" data-tab="enquiries">Questions <b id="n-enquiries"></b></button>
   </nav>
-  <div class="sync"><a href="/form" target="_blank">Farmer form</a><span id="sync" role="status"></span><button type="button" id="refresh">Refresh</button></div>
+  <div class="sync"><a href="/form" target="_blank">Farmer form</a><span id="sync" role="status"></span><button type="button" id="refresh">Refresh</button>
+    <details class="menu" id="menu"><summary id="me">Account</summary><div><p id="my-districts"></p><button type="button" id="password">Change password</button><button type="button" id="logout">Log out</button></div></details></div>
 </header>
 <div id="alert" role="alert" hidden></div>
 <main>
@@ -33,7 +34,10 @@
       <aside id="detail" aria-label="Request details" hidden></aside>
     </div>
   </section>
-  <section id="pilots" hidden></section>
+  <section id="pilots" hidden>
+    <div class="bar"><button type="button" class="primary" id="add-pilot">Add pilot</button></div>
+    <div id="pilot-list"></div>
+  </section>
   <section id="enquiries" hidden></section>
 </main>
 <div id="toast" role="status" hidden></div>

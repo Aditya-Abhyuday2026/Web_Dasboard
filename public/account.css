@@ -1,0 +1,27 @@
+.account{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);min-height:100vh}
+.welcome{position:sticky;top:0;height:100vh;background:#0A454B;color:#fff;padding:48px;display:flex;flex-direction:column;justify-content:center;gap:20px}
+.welcome .brand strong{font-size:30px}
+.welcome p{font-size:20px;max-width:30ch;text-wrap:balance}
+.fields{width:100%;max-width:520px;height:auto;margin-top:12px}
+.account main{width:100%;max-width:520px;align-self:center;padding:48px 24px}
+.account h1{font-size:30px;margin-bottom:6px}
+.account main h2{font-size:20px;margin:28px 0 0;color:var(--teal-deep)}
+.switch{margin-top:20px}
+.done{background:var(--green-soft);border-radius:14px;padding:28px;outline:0}
+.done p{margin:10px 0;font-size:18px}
+.done a{display:inline-block;margin-top:10px;background:var(--card);text-decoration:none}
+.login{max-width:420px;margin:40px auto;padding:24px}
+.supervisors{display:grid;gap:16px;margin-top:16px}
+.supervisor{padding:20px}
+.supervisor h2{font-size:22px}.supervisor h3{font-size:17px;margin:18px 0 4px}
+.supervisor dl{margin-top:10px}
+.supervisor .actions{margin-top:16px}
+.note button{margin-left:6px;background:var(--card);color:var(--ink)}
+#page>.note{margin:0 0 16px}
+@media(max-width:860px){
+  .account{display:block}
+  .welcome{position:static;height:auto;padding:20px 24px;gap:8px}
+  .welcome p{font-size:16px}
+  .fields{display:none}
+  .account main{margin:auto;padding:28px 20px 56px}
+}

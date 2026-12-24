@@ -16,6 +16,16 @@ const FILES = {
   '/form-questions.js': ['public/form-questions.js', 'text/javascript; charset=utf-8'],
   '/form.css': ['public/form.css', 'text/css; charset=utf-8'],
   '/icon.svg': ['public/icon.svg', 'image/svg+xml'],
+  '/fields.svg': ['public/fields.svg', 'image/svg+xml'],
+  '/ui.js': ['public/ui.js', 'text/javascript; charset=utf-8'],
+  '/add-pilot.js': ['public/add-pilot.js', 'text/javascript; charset=utf-8'],
+  '/login': ['public/account.html', 'text/html; charset=utf-8'],
+  '/register': ['public/account.html', 'text/html; charset=utf-8'],
+  '/account.js': ['public/account.js', 'text/javascript; charset=utf-8'],
+  '/account.css': ['public/account.css', 'text/css; charset=utf-8'],
+  // Not linked from any page: the admin opens the address directly.
+  '/admin': ['public/admin.html', 'text/html; charset=utf-8'],
+  '/admin.js': ['public/admin.js', 'text/javascript; charset=utf-8'],
 };
 const HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -29,24 +39,51 @@ const ASSIGNMENT = /^\/api\/requests\/([0-9a-f-]{36})\/assignment$/;
 
 const PLACES = /^\/api\/places\/(\d{1,4})$/;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const FORM_WINDOW_MS = 10 * 60_000;
-const FORM_LIMIT = 20;
+const WINDOW_MS = 10 * 60_000;
+const UPLOAD_BYTES = 5 * 1024 * 1024;
 
-/** Allows each address FORM_LIMIT form submissions per 10 minutes. */
-function createLimiter() {
+/** Session cookies: page scripts cannot read them and other websites cannot use them. */
+const SUPERVISOR = 'ks_supervisor';
+const ADMIN = 'ks_admin';
+/** Calls that need a login and only pass JSON on: "METHOD path" → backend path and whose session. */
+const STAFF_ROUTES = {
+  'GET /api/overview': ['/overview', SUPERVISOR],
+  'POST /api/pilots': ['/pilots', SUPERVISOR],
+  'GET /api/admin/supervisors': ['/admin/supervisors', ADMIN],
+};
+/** Calls whose answer is a new session, which goes into the cookie. */
+const SESSION_ROUTES = {
+  '/api/login': ['/login', SUPERVISOR],
+  '/api/change-password': ['/change-password', SUPERVISOR],
+  '/api/admin/login': ['/admin/login', ADMIN],
+  '/api/admin/change-password': ['/admin/change-password', ADMIN],
+};
+const LOGOUTS = { '/api/logout': SUPERVISOR, '/api/admin/logout': ADMIN };
+const SUPERVISOR_STATUS = /^\/api\/admin\/supervisors\/([0-9a-f-]{36})\/status$/;
+const CERTIFICATE = /^\/api\/admin\/certificates\/([0-9a-f-]{36})$/;
+
+/** Allows each address `limit` calls per 10 minutes. */
+function createLimiter(limit) {
   let counts = new Map();
   let started = Date.now();
   return (address) => {
-    if (Date.now() - started > FORM_WINDOW_MS) {
+    if (Date.now() - started > WINDOW_MS) {
       counts = new Map();
       started = Date.now();
     }
     counts.set(address, (counts.get(address) ?? 0) + 1);
-    return counts.get(address) <= FORM_LIMIT;
+    return counts.get(address) <= limit;
   };
 }
 
 const failure = (code, message) => ({ success: false, error: { code, message } });
+
+const readText = async (req, limit) => (await readBody(req, limit)).toString('utf8');
+
+function cookie(req, name) {
+  const found = (req.headers.cookie ?? '').split(/;\s*/).find((part) => part.startsWith(`${name}=`));
+  return found?.slice(name.length + 1);
+}
 
 async function readBody(req, limit) {
   const chunks = [];
@@ -56,7 +93,7 @@ async function readBody(req, limit) {
     if (size > limit) throw new Error('Body too large');
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
 }
 
 export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
@@ -69,75 +106,151 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
   const places = new Map(
     JSON.parse(readFileSync(file('data/gujarat-lgd.json'), 'utf8')).districts.map(({ c, t }) => [String(c), JSON.stringify({ talukas: t })]),
   );
-  const allowForm = createLimiter();
+  const allowForm = createLimiter(20);
+  const allowAccount = createLimiter(40);
+  const allowUpload = createLimiter(80);
 
   return createServer(async (req, res) => {
     const send = (status, body, type = 'application/json; charset=utf-8') => {
       res.writeHead(status, { ...HEADERS, 'Content-Type': type, 'Cache-Control': 'no-store' });
       res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
     };
-    const forward = async (path, method = 'GET', body, keyHeader = { 'X-Supervisor-Key': apiKey }) => {
+    const address = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress).split(',')[0];
+    const session = (name) => {
+      const token = cookie(req, name);
+      return token ? { 'X-Staff-Session': token } : {};
+    };
+    const setSession = (name, token) => {
+      const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+      res.setHeader('Set-Cookie', `${name}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${token ? 12 * 3600 : 0}${secure}`);
+    };
+    /** Calls the backend and answers with what it says. `onData` may change the data first. */
+    const forward = async (path, { method = 'GET', body, headers = {}, key = { 'X-Supervisor-Key': apiKey }, onData } = {}) => {
       if (!origin || !apiKey) {
         return send(503, failure('NOT_CONFIGURED', 'Set BACKEND_URL and SUPERVISOR_API_KEY for the dashboard.'));
       }
       try {
         const answer = await fetcher(`${origin}/api/v1${path}`, {
           method,
-          headers: { ...keyHeader, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+          headers: { ...key, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
           body,
           // A sleeping Render backend takes up to a minute to wake.
           signal: AbortSignal.timeout(90_000),
         });
+        const type = answer.headers.get('content-type') ?? '';
+        if (answer.ok && /^(application\/pdf|image\/(png|jpeg))$/.test(type)) {
+          return send(200, Buffer.from(await answer.arrayBuffer()), type);
+        }
         const json = await answer.json();
-        if (answer.status === 401 && keyHeader['X-Supervisor-Key']) {
+        const code = json?.error?.code;
+        if (answer.status === 401 && key['X-Supervisor-Key'] && !['TOKEN_EXPIRED', 'INVALID_CREDENTIALS'].includes(code)) {
           return send(502, failure('BAD_KEY', 'The backend refused the dashboard key. SUPERVISOR_API_KEY must be the same in both.'));
         }
         if (answer.status === 404 && json?.error?.message === 'Endpoint not found') {
-          return send(502, failure('BACKEND_OFF', 'The backend has no supervisor access. Set SUPERVISOR_API_KEY in the backend and restart it.'));
+          return send(502, failure('BACKEND_OFF', 'The backend is an older version or has no supervisor access. Update it and set SUPERVISOR_API_KEY there.'));
         }
+        if (answer.ok && onData) json.data = onData(json.data);
         return send(answer.status, json);
       } catch (error) {
         console.error('Backend call failed:', error?.message);
         return send(502, failure('BACKEND_UNREACHABLE', 'Cannot reach the Krushi Shetra backend. Check that it is running.'));
       }
     };
+    const tooMany = () => send(429, failure('RATE_LIMITED', 'Too many tries. Try again in 10 minutes.'));
 
     try {
       const url = new URL(req.url ?? '/', 'http://dashboard');
       const method = req.method ?? 'GET';
       if (method === 'GET' && url.pathname === '/healthz') return send(200, { ok: true });
+      if (method === 'GET' && url.pathname === '/' && !cookie(req, SUPERVISOR)) {
+        res.writeHead(302, { ...HEADERS, Location: '/login', 'Cache-Control': 'no-store' });
+        return res.end();
+      }
       if (method === 'GET' && assets[url.pathname]) {
         return send(200, assets[url.pathname].body, assets[url.pathname].type);
       }
       const district = places.get(PLACES.exec(url.pathname)?.[1]);
       if (method === 'GET' && district) return send(200, district);
-      if (method === 'GET' && url.pathname === '/api/overview') {
-        return await forward('/supervisor/overview');
+
+      /* Everything that changes something must be JSON (or a file), which other websites cannot send. */
+      const type = req.headers['content-type'] ?? '';
+      if (method === 'POST' && url.pathname === '/api/uploads') {
+        if (type !== 'application/octet-stream') return send(415, failure('BAD_REQUEST', 'Send a file.'));
+        if (!allowUpload(address)) return tooMany();
+        const query = new URLSearchParams({
+          purpose: url.searchParams.get('purpose') ?? '',
+          fileName: url.searchParams.get('fileName') ?? '',
+        });
+        return await forward(`/supervisor/uploads?${query}`, {
+          method, body: await readBody(req, UPLOAD_BYTES), headers: { 'Content-Type': type, ...session(SUPERVISOR) },
+        });
+      }
+      const certificate = CERTIFICATE.exec(url.pathname);
+      if (method === 'GET' && certificate) {
+        return await forward(`/supervisor/admin/certificates/${certificate[1]}`, { headers: session(ADMIN) });
+      }
+      const staff = STAFF_ROUTES[`${method} ${url.pathname}`];
+      const change = method === 'POST' && SESSION_ROUTES[url.pathname];
+      const status = method === 'PUT' && SUPERVISOR_STATUS.exec(url.pathname);
+      const logout = method === 'POST' && LOGOUTS[url.pathname];
+      const register = method === 'POST' && url.pathname === '/api/register';
+      if ((staff && method !== 'GET') || change || status || logout || register) {
+        if (!type.startsWith('application/json')) return send(415, failure('BAD_REQUEST', 'Send JSON.'));
+      }
+      if (logout) {
+        setSession(logout, '');
+        return send(200, { success: true, data: {} });
+      }
+      if ((change || register) && !allowAccount(address)) return tooMany();
+      if (register) {
+        return await forward('/supervisor/register', { method, body: await readText(req, 30_000) });
+      }
+      if (change) {
+        return await forward(`/supervisor${change[0]}`, {
+          method,
+          body: await readText(req, 2000),
+          headers: session(change[1]),
+          onData: ({ token }) => {
+            setSession(change[1], token);
+            return {};
+          },
+        });
+      }
+      if (status) {
+        return await forward(`/supervisor/admin/supervisors/${status[1]}/status`, {
+          method, body: await readText(req, 2000), headers: session(ADMIN),
+        });
+      }
+      if (staff) {
+        return await forward(`/supervisor${staff[0]}`, {
+          method, body: method === 'GET' ? undefined : await readText(req, 10_000), headers: session(staff[1]),
+        });
       }
       // The farmers' own form page (/form): one submission, no key in the browser.
       if (method === 'POST' && url.pathname === '/api/form') {
-        const address = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress).split(',')[0];
         if (!allowForm(address)) return send(429, failure('RATE_LIMITED', 'Too many forms. Try again later.'));
-        const { id, answers, website } = JSON.parse(await readBody(req, 30_000));
+        const { id, answers, website } = JSON.parse(await readText(req, 30_000));
         // Only programs fill in the hidden "website" field.
         if (website) return send(200, { success: true, data: { added: 0, unreadable: 0 } });
         if (!UUID.test(id) || !answers || typeof answers !== 'object') throw new Error('Not a form');
         const response = { id: `web-${id}`, submittedAt: new Date().toISOString(), answers };
-        return await forward('/supervisor/form-responses', 'POST', JSON.stringify({ responses: [response] }));
+        return await forward('/supervisor/form-responses', { method, body: JSON.stringify({ responses: [response] }) });
       }
       // The Google Form script. It sends its own key, which the backend checks.
       if (method === 'POST' && url.pathname === '/api/form-responses') {
         const formKey = req.headers['x-form-key'];
         if (!formKey) return send(401, failure('UNAUTHENTICATED', 'Send the form key as X-Form-Key.'));
-        return await forward('/forms/responses', 'POST', await readBody(req, 90_000), { 'X-Form-Key': formKey });
+        return await forward('/forms/responses', { method, body: await readText(req, 90_000), key: { 'X-Form-Key': formKey } });
       }
       const match = ASSIGNMENT.exec(url.pathname);
-      if (match && method === 'DELETE') return await forward(`/supervisor/requests/${match[1]}/assignment`, 'DELETE');
+      if (match && method === 'DELETE') {
+        return await forward(`/supervisor/requests/${match[1]}/assignment`, { method, headers: session(SUPERVISOR) });
+      }
       if (match && method === 'PUT') {
-        if (!req.headers['content-type']?.startsWith('application/json')) {
-          return send(415, failure('BAD_REQUEST', 'Send JSON.'));
-        }
-        return await forward(`/supervisor/requests/${match[1]}/assignment`, 'PUT', await readBody(req, 2000));
+        if (!type.startsWith('application/json')) return send(415, failure('BAD_REQUEST', 'Send JSON.'));
+        return await forward(`/supervisor/requests/${match[1]}/assignment`, {
+          method, body: await readText(req, 2000), headers: session(SUPERVISOR),
+        });
       }
       return send(404, failure('NOT_FOUND', 'Not found'));
     } catch {

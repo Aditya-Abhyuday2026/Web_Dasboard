@@ -1,4 +1,6 @@
-const $ = (id) => document.getElementById(id);
+import { addPilot } from './add-pilot.js';
+import { $, api, call, changePassword, day, dayTime, empty, h, send, toast } from './ui.js';
+
 const POLL_MS = 15_000;
 const SERVICES = { SPRAYING: 'Spraying', SURVEILLANCE: 'Surveillance', SURVEILLANCE_AND_SPRAYING: 'Surveillance and spraying' };
 const SEASONS = { kharif: 'Kharif', rabi: 'Rabi', zaid: 'Zaid / summer', other: 'Perennial / horticulture' };
@@ -7,35 +9,10 @@ const SOURCES = { FORM: 'Google Form', APP: 'Mobile app', PILOT: 'Booked by pilo
 
 const state = { data: null, tab: 'requests', stage: 'unassigned', district: '', search: '', openId: null, pick: null, pilotSearch: '', busy: false };
 
-/** Builds elements with textContent only: what farmers typed is never treated as HTML. */
-function h(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (value === undefined || value === null || value === false) continue;
-    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
-    else if (key in node && key !== 'list') node[key] = value;
-    else node.setAttribute(key, value === true ? '' : value);
-  }
-  node.append(...children.flat().filter((child) => child !== null && child !== undefined && child !== false));
-  return node;
-}
-
-const day = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-const dayTime = (iso) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const rupees = (value) => `₹${value.toLocaleString('en-IN')}`;
-const phone = (mobile) => mobile.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2');
-const call = (mobile) => h('a', { href: `tel:${mobile}` }, phone(mobile));
 const stageOf = (r) =>
   r.status === 'NEW' ? (r.pilotId ? 'waiting' : 'unassigned') : r.status === 'COMPLETED' ? 'completed' : r.status === 'CANCELLED' ? 'cancelled' : 'active';
 const tag = (stage) => h('span', { className: `tag ${stage}` }, STAGES[stage]);
-const empty = (title, text) => h('div', { className: 'empty' }, h('strong', {}, title), text);
-
-async function api(path, options = {}) {
-  const response = await fetch(path, options);
-  const body = await response.json().catch(() => null);
-  if (!response.ok || !body?.success) throw new Error(body?.error?.message ?? 'Something went wrong. Try again.');
-  return body.data;
-}
 
 /** `version` stops a slow poll from overwriting the result of an assignment made meanwhile. */
 let version = 0;
@@ -47,6 +24,7 @@ async function load(force = false) {
     const data = await api('/api/overview');
     if (mine === version) show(data);
   } catch (error) {
+    if (error.status === 401) return location.replace('/login');
     if (mine === version) {
       alertText(error.message);
       $('sync').textContent = state.data ? 'Showing the last loaded data' : 'Not connected';
@@ -61,6 +39,8 @@ function show(data) {
   const changed = JSON.stringify([data.requests, data.pilots, data.enquiries]) !==
     JSON.stringify(state.data && [state.data.requests, state.data.pilots, state.data.enquiries]);
   state.data = data;
+  $('me').textContent = data.me.name;
+  $('my-districts').textContent = `Your districts: ${data.me.districts.map(({ name }) => name).join(', ')}`;
   alertText(null);
   const skipped = data.form.skipped ? ` · ${data.form.skipped} unreadable` : '';
   $('sync').textContent = data.form.lastReceivedAt
@@ -75,22 +55,13 @@ function alertText(text) {
   $('alert').textContent = text ?? '';
 }
 
-let toastTimer;
-function toast(text) {
-  $('toast').textContent = text;
-  $('toast').hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4000);
-}
-
 async function change(requestId, pilotId, message) {
   state.busy = true;
   renderDetail();
   const mine = ++version;
   try {
-    const data = await api(`/api/requests/${requestId}/assignment`, pilotId
-      ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pilotId }) }
-      : { method: 'DELETE' });
+    const path = `/api/requests/${requestId}/assignment`;
+    const data = await (pilotId ? send('PUT', path, { pilotId }) : api(path, { method: 'DELETE' }));
     state.pick = null;
     if (mine === version) show(data);
     toast(message);
@@ -234,7 +205,7 @@ function assignBlock(r, stage) {
         h('span', {}, h('strong', {}, pilot.name), h('br'),
           h('small', { className: near(pilot) ? 'near' : 'muted' }, near(pilot) ? `${pilot.district}, same district` : (pilot.district ?? 'District not given')),
           r.declinedBy.some((item) => item.id === pilot.id) && h('small', { className: 'muted' }, ' · declined this request')),
-        h('small', { className: 'muted' }, `${pilot.jobs.waiting + pilot.jobs.active} open`))) : [empty('No pilot found', pilots.length ? 'Try another name or district.' : 'Pilots appear after they register in the mobile app.')]));
+        h('small', { className: 'muted' }, `${pilot.jobs.waiting + pilot.jobs.active} open`))) : [empty('No pilot found', pilots.length ? 'Try another name or district.' : 'No pilot is registered in your districts. Add one in the Pilots section, or ask them to register in the mobile app.')]));
   };
   drawPilots();
   updateButton();
@@ -268,10 +239,10 @@ function table(columns, rows) {
 
 function renderPilots() {
   const { pilots } = state.data;
-  $('pilots').replaceChildren(pilots.length
+  $('pilot-list').replaceChildren(pilots.length
     ? table([['Name'], ['Mobile'], ['District'], ['Drone UAN'], ['Drone size'], ['Registered'], ['Waiting', true], ['In progress', true], ['Completed', true]],
         pilots.map((p) => [h('strong', {}, p.name), call(p.mobile), p.district, p.uanNumber, p.categories.map((c) => c[0].toUpperCase() + c.slice(1)).join(', ') || null, day(p.registeredAt), String(p.jobs.waiting), String(p.jobs.active), String(p.jobs.completed)]))
-    : empty('No pilots yet', 'Pilots appear here after they register in the mobile app.'));
+    : empty('No pilots in your districts yet', 'Add a pilot here, or ask them to register in the mobile app.'));
 }
 
 function renderEnquiries() {
@@ -304,6 +275,19 @@ function selectTab(tab) {
 }
 
 for (const button of document.querySelectorAll('[data-tab]')) button.addEventListener('click', () => selectTab(button.dataset.tab));
+$('add-pilot').addEventListener('click', () => {
+  if (!state.data) return;
+  addPilot(state.data.me.districts, (pilot) => {
+    toast(`${pilot.name} is added and can log in to the mobile app`);
+    void load(true);
+  });
+});
+$('password').addEventListener('click', () => { $('menu').open = false; changePassword('/api/change-password'); });
+$('logout').addEventListener('click', async () => {
+  await send('POST', '/api/logout', {}).catch(() => undefined);
+  location.replace('/login');
+});
+document.addEventListener('click', (event) => { if (!$('menu').contains(event.target)) $('menu').open = false; });
 $('refresh').addEventListener('click', () => void load(true));
 $('search').addEventListener('input', (event) => { state.search = event.target.value; if (state.data) renderList(); });
 $('district').addEventListener('change', (event) => { state.district = event.target.value; renderList(); });
