@@ -1,4 +1,4 @@
-import { QUESTIONS, TEXT } from './form-questions.js';
+import { PURPOSE, QUESTIONS, TEXT } from './form-questions.js';
 
 const $ = (id) => document.getElementById(id);
 const OTHER = 'other';
@@ -9,6 +9,8 @@ let errors = {};
 /** Same id on every retry, so pressing Submit again never adds a second request. */
 let submissionId = crypto.randomUUID();
 let sending = false;
+/** Talukas with their villages per district code; 'loading' or 'failed' until they are here. */
+const places = {};
 
 function h(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -36,6 +38,75 @@ function setAnswer(question, value, redraw = false) {
   if (redraw) draw();
 }
 
+const districtCode = () => QUESTIONS.find((question) => question.key === 'district').options[answers.district]?.[2];
+
+async function loadPlaces() {
+  const code = districtCode();
+  if (!code || Array.isArray(places[code]) || places[code] === 'loading') return;
+  places[code] = 'loading';
+  draw();
+  try {
+    const response = await fetch(`/api/places/${code}`);
+    if (!response.ok) throw new Error('No list');
+    places[code] = (await response.json()).talukas;
+  } catch {
+    places[code] = 'failed';
+  }
+  // Drawing again would close a list the farmer has open, so only when this district is still chosen.
+  if (districtCode() === code) draw();
+}
+
+/** The talukas of the chosen district, or the villages of the chosen taluka: [code, name], sorted. */
+function placeOptions(question) {
+  const talukas = places[districtCode()];
+  if (!Array.isArray(talukas)) return [];
+  const found = question.key === 'taluka'
+    ? talukas.map((taluka) => [taluka.c, taluka.en, taluka.gu])
+    : (talukas.find((taluka) => taluka.c === answers.taluka)?.v ?? []);
+  const names = new Map();
+  for (const [code, en, gu] of found) {
+    const name = lang ? en : gu;
+    // Two villages can be spelled the same in Gujarati only; the English name tells them apart.
+    const twin = found.some((other) => other[2] === gu && other[1] !== en);
+    const label = twin ? `${name} (${lang ? gu : en})` : name;
+    if (!names.has(label)) names.set(label, code);
+  }
+  return [...names].map(([label, code]) => [code, label]).sort((a, b) => a[1].localeCompare(b[1], lang ? 'en' : 'gu'));
+}
+
+/** A new district or taluka makes the choices below it wrong. */
+function choosePlace(question, value) {
+  if (question.key === 'district') delete answers.taluka;
+  if (question.key !== 'village') delete answers.village;
+  delete answers.villageText;
+  setAnswer(question, value, true);
+  $(question.key)?.focus();
+  if (question.key === 'district') loadPlaces();
+}
+
+function placeControl(question, describedBy) {
+  const state = places[districtCode()];
+  const ready = answers[question.parent] !== undefined && Array.isArray(state);
+  const waiting = answers[question.parent] !== undefined && state === 'loading';
+  const chosen = answers[question.key];
+  return [
+    h('select', {
+      id: question.key, required: question.required, disabled: !ready, 'aria-describedby': describedBy,
+      'aria-invalid': errors[question.key] ? 'true' : null,
+      onchange: ({ target: { value } }) => choosePlace(question, value === '' ? undefined : value === OTHER ? OTHER : Number(value)),
+    },
+      h('option', { value: '' }, (waiting ? TEXT.loading : answers[question.parent] === undefined ? question.first : TEXT.choose)[lang]),
+      ready && placeOptions(question).map(([code, label]) => h('option', { value: String(code), selected: chosen === code }, label)),
+      ready && question.other && h('option', { value: OTHER, selected: chosen === OTHER }, TEXT.other[lang])),
+    chosen === OTHER && h('input', {
+      type: 'text', maxLength: 60, value: answers.villageText ?? '', placeholder: TEXT.otherVillage[lang], 'aria-label': TEXT.otherVillage[lang],
+      autocomplete: 'off', required: true, oninput: (event) => { answers.villageText = event.target.value; setAnswer(question, OTHER); },
+    }),
+    question.key === 'taluka' && state === 'failed' &&
+      h('p', { className: 'error', role: 'alert' }, TEXT.noList[lang], ' ', h('button', { type: 'button', className: 'plain', onclick: loadPlaces }, TEXT.retry[lang])),
+  ];
+}
+
 function textControl(question, describedBy) {
   const props = {
     id: question.key, name: question.key, value: answers[question.key] ?? '', maxLength: question.max ?? 200,
@@ -45,7 +116,6 @@ function textControl(question, describedBy) {
   };
   if (question.type === 'long') return h('textarea', props);
   if (question.type === 'date') return h('input', { ...props, type: 'date', maxLength: null });
-  if (question.type === 'email') return h('input', { ...props, type: 'email' });
   // Room for "+91" and spaces; they are removed before checking.
   if (question.type === 'digits') return h('input', { ...props, type: 'text', inputmode: 'numeric', maxLength: 20 });
   return h('input', { ...props, type: 'text', inputmode: question.type === 'number' ? 'decimal' : null });
@@ -97,10 +167,10 @@ function draw() {
       return h('fieldset', { className, id: `q-${key}`, 'aria-describedby': described }, h('legend', {}, title), help, choices(question), error);
     }
     const control = question.type === 'list'
-      ? h('select', { id: key, required: question.required, 'aria-describedby': described, onchange: (event) => setAnswer(question, event.target.value === '' ? undefined : Number(event.target.value)) },
+      ? h('select', { id: key, required: question.required, 'aria-describedby': described, onchange: (event) => choosePlace(question, event.target.value === '' ? undefined : Number(event.target.value)) },
           h('option', { value: '' }, TEXT.choose[lang]),
           question.options.map((option, index) => h('option', { value: String(index), selected: answers[key] === index }, option[lang])))
-      : textControl(question, described);
+      : question.type === 'place' ? placeControl(question, described) : textControl(question, described);
     return h('div', { className, id: `q-${key}` }, h('label', { htmlFor: key }, title), help, control, error);
   }));
 }
@@ -109,6 +179,10 @@ function draw() {
 function valueOf(question) {
   const answer = answers[question.key];
   if (question.type === 'one' || question.type === 'list') return question.options[answer]?.[lang] ?? '';
+  if (question.type === 'place') {
+    if (answer === OTHER) return (answers.villageText ?? '').trim();
+    return placeOptions(question).find(([code]) => code === answer)?.[1] ?? '';
+  }
   if (question.type === 'many') {
     return (answer ?? [])
       .map((item) => (item === OTHER ? (answers[`${question.key}Text`] ?? '').trim() : question.options[item][lang]))
@@ -130,17 +204,16 @@ async function submit(event) {
   event.preventDefault();
   if (sending) return;
   const asked = QUESTIONS.filter((question) => question.key && visible(question));
-  const sent = {};
+  const sent = { [PURPOSE.ids[lang]]: PURPOSE.answer[lang] };
   errors = {};
   for (const question of asked) {
     const value = valueOf(question);
     if (!value.length) {
-      if (question.required) errors[question.key] = TEXT.required;
+      if (question.required) errors[question.key] = answers[question.key] === OTHER ? TEXT.otherVillage : TEXT.required;
     } else if (question.pattern && !question.pattern.test(value)) {
       errors[question.key] = question.error;
     } else {
-      // The full Aadhaar number never leaves the farmer's phone.
-      sent[question.ids[lang]] = question.key === 'aadhaar' ? value.slice(-4) : value;
+      sent[question.ids[lang]] = value;
     }
   }
   const first = asked.find((question) => errors[question.key]);
@@ -149,7 +222,7 @@ async function submit(event) {
     problem('fix');
     const box = $(`q-${first.key}`);
     box.scrollIntoView({ block: 'center' });
-    box.querySelector('input,select,textarea').focus({ preventScroll: true });
+    (box.querySelector('input') ?? box.querySelector('select,textarea')).focus({ preventScroll: true });
     return;
   }
   problem(null);

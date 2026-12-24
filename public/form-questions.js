@@ -1,11 +1,10 @@
 /**
- * The questions of the two Google Forms, word for word: [Gujarati, English].
+ * The farmer form, based on the two Google Forms: [Gujarati, English].
  * `ids` are the Google question ids and the choice texts are Google's too, because the backend
  * recognises answers by them (backend/src/modules/forms/googleForm.mapping.ts).
  */
-const request = (a) => a.purpose === 0;
-const spraying = (a) => request(a) && (a.service === 0 || a.service === 2);
-const crops = (season) => (a) => request(a) && a.season === season;
+const spraying = (a) => a.service === 0 || a.service === 2;
+const crops = (season) => (a) => a.season === season;
 const VEGETABLES = ['શાકભાજી', 'Vegetables'];
 const MOONG = ['મગ', 'Moong'];
 const SESAME = ['તલ', 'Sesame (Til)'];
@@ -19,6 +18,12 @@ const cropQuestion = (key, season, ids, options) => ({
   key, ids, type: 'many', other: true, required: true, show: crops(season), options,
   title: [`પાક – ${SEASONS[season][0]}`, `Crop – ${SEASONS[season][1]}`],
 });
+
+/** Every form is a request for the drone service. The backend needs this answer of the Google Forms, so it is always sent. */
+export const PURPOSE = {
+  ids: [171146896, 1283301896],
+  answer: ['નોંધણી કરો અને ડ્રોન સેવાની વિનંતી કરો (છંટકાવ / સર્વેલન્સ)', 'Register and request drone service (spraying / surveillance)'],
+};
 
 export const TEXT = {
   title: ['સ્માર્ટ એગ્રી ટેક – ખેડૂત નોંધણી અને ડ્રોન છંટકાવ વિનંતી', 'Smart Agri Tech – Farmer Registration & Drone Spraying Request'],
@@ -35,6 +40,10 @@ export const TEXT = {
   sending: ['મોકલાઈ રહ્યું છે…', 'Sending…'],
   choose: ['પસંદ કરો', 'Choose'],
   other: ['અન્ય', 'Other'],
+  otherVillage: ['ગામનું નામ લખો', 'Write the name of your village'],
+  loading: ['યાદી ખૂલી રહી છે…', 'Loading the list…'],
+  noList: ['યાદી ખૂલી નથી.', 'The list did not load.'],
+  retry: ['ફરી પ્રયાસ કરો', 'Try again'],
   required: ['આ પ્રશ્નનો જવાબ જરૂરી છે', 'This is a required question'],
   fix: ['લાલ રંગમાં બતાવેલા પ્રશ્નો તપાસો.', 'Check the questions marked in red.'],
   refused: ['વિગતો સ્વીકારાઈ નથી. મોબાઇલ નંબર અને વિસ્તાર તપાસો.', 'The details were not accepted. Check the mobile number and the area.'],
@@ -54,44 +63,32 @@ export const QUESTIONS = [
     error: ['માન્ય 10 અંકનો મોબાઇલ નંબર લખો', 'Please enter a valid 10-digit mobile number'],
   },
   {
-    key: 'email', ids: [1924105216, 55431367], type: 'email', max: 200, autocomplete: 'email', pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-    title: ['ઈમેલ (વૈકલ્પિક)', 'Email (optional)'], error: ['માન્ય ઈમેલ લખો', 'Please enter a valid email'],
-  },
-  {
-    key: 'aadhaar', ids: [727873533, 77190581], type: 'digits', max: 12, pattern: /^[2-9]\d{11}$/,
-    title: ['આધાર નંબર (વૈકલ્પિક)', 'Aadhaar number (optional)'],
-    help: ['12 અંક, જગ્યા વગર. ફક્ત યોજનામાં તમારી ચકાસણી માટે.', '12 digits, no spaces. Used only to verify you for the scheme.'],
-    error: ['આધાર નંબર 12 અંકનો હોવો જોઈએ', 'Aadhaar must be 12 digits'],
-  },
-  {
     key: 'district', ids: [2061817842, 1389868257], type: 'list', required: true, title: ['જિલ્લો', 'District'],
+    // The number is the district's code in data/gujarat-lgd.json, which has its talukas and villages.
     options: [
-      ['અમદાવાદ', 'Ahmedabad'], ['અમરેલી', 'Amreli'], ['આણંદ', 'Anand'], ['અરવલ્લી', 'Aravalli'], ['બનાસકાંઠા', 'Banaskantha'],
-      ['ભરૂચ', 'Bharuch'], ['ભાવનગર', 'Bhavnagar'], ['બોટાદ', 'Botad'], ['છોટા ઉદેપુર', 'Chhota Udaipur'], ['દાહોદ', 'Dahod'],
-      ['ડાંગ', 'Dang'], ['દેવભૂમિ દ્વારકા', 'Devbhumi Dwarka'], ['ગાંધીનગર', 'Gandhinagar'], ['ગીર સોમનાથ', 'Gir Somnath'],
-      ['જામનગર', 'Jamnagar'], ['જૂનાગઢ', 'Junagadh'], ['ખેડા', 'Kheda'], ['કચ્છ', 'Kutch'], ['મહીસાગર', 'Mahisagar'],
-      ['મહેસાણા', 'Mehsana'], ['મોરબી', 'Morbi'], ['નર્મદા', 'Narmada'], ['નવસારી', 'Navsari'], ['પંચમહાલ', 'Panchmahal'],
-      ['પાટણ', 'Patan'], ['પોરબંદર', 'Porbandar'], ['રાજકોટ', 'Rajkot'], ['સાબરકાંઠા', 'Sabarkantha'], ['સુરત', 'Surat'],
-      ['સુરેન્દ્રનગર', 'Surendranagar'], ['તાપી', 'Tapi'], ['વડોદરા', 'Vadodara'], ['વલસાડ', 'Valsad'], ['વાવ-થરાદ', 'Vav-Tharad'],
+      ['અમદાવાદ', 'Ahmedabad', 438], ['અમરેલી', 'Amreli', 439], ['આણંદ', 'Anand', 440], ['અરવલ્લી', 'Aravalli', 672], ['બનાસકાંઠા', 'Banaskantha', 441],
+      ['ભરૂચ', 'Bharuch', 442], ['ભાવનગર', 'Bhavnagar', 443], ['બોટાદ', 'Botad', 676], ['છોટા ઉદેપુર', 'Chhota Udaipur', 668], ['દાહોદ', 'Dahod', 445],
+      ['ડાંગ', 'Dang', 444], ['દેવભૂમિ દ્વારકા', 'Devbhumi Dwarka', 674], ['ગાંધીનગર', 'Gandhinagar', 446], ['ગીર સોમનાથ', 'Gir Somnath', 675],
+      ['જામનગર', 'Jamnagar', 447], ['જૂનાગઢ', 'Junagadh', 448], ['ખેડા', 'Kheda', 450], ['કચ્છ', 'Kutch', 449], ['મહીસાગર', 'Mahisagar', 669],
+      ['મહેસાણા', 'Mehsana', 451], ['મોરબી', 'Morbi', 673], ['નર્મદા', 'Narmada', 452], ['નવસારી', 'Navsari', 453], ['પંચમહાલ', 'Panchmahal', 454],
+      ['પાટણ', 'Patan', 455], ['પોરબંદર', 'Porbandar', 456], ['રાજકોટ', 'Rajkot', 457], ['સાબરકાંઠા', 'Sabarkantha', 458], ['સુરત', 'Surat', 459],
+      ['સુરેન્દ્રનગર', 'Surendranagar', 460], ['તાપી', 'Tapi', 641], ['વડોદરા', 'Vadodara', 461], ['વલસાડ', 'Valsad', 462], ['વાવ-થરાદ', 'Vav-Tharad', 789],
     ],
   },
-  { key: 'taluka', ids: [2106508299, 986876320], type: 'text', required: true, max: 60, title: ['તાલુકો', 'Taluka'] },
-  { key: 'village', ids: [622782765, 880765081], type: 'text', required: true, max: 60, title: ['ગામ', 'Village'] },
+  { key: 'taluka', ids: [2106508299, 986876320], type: 'place', parent: 'district', required: true, title: ['તાલુકો', 'Taluka'], first: ['પહેલા જિલ્લો પસંદ કરો', 'Choose the district first'] },
   {
-    key: 'purpose', ids: [171146896, 1283301896], type: 'one', required: true, title: ['તમે શું કરવા માંગો છો?', 'What would you like to do?'],
-    options: [
-      ['નોંધણી કરો અને ડ્રોન સેવાની વિનંતી કરો (છંટકાવ / સર્વેલન્સ)', 'Register and request drone service (spraying / surveillance)'],
-      ['ફક્ત પ્રશ્ન / પૂછપરછ કરવી છે', 'Only ask a question / inquiry'],
-    ],
+    key: 'village', ids: [622782765, 880765081], type: 'place', parent: 'taluka', other: true, required: true, title: ['ગામ', 'Village'],
+    first: ['પહેલા તાલુકો પસંદ કરો', 'Choose the taluka first'],
+    help: ['તમારું ગામ યાદીમાં ન હોય તો યાદીના અંતે "અન્ય" પસંદ કરો.', 'If your village is not in the list, choose "Other" at the end of the list.'],
   },
 
-  { section: ['2. છંટકાવની વિગતો', '2. Spraying details'], show: request },
+  { section: ['2. છંટકાવની વિગતો', '2. Spraying details'] },
   {
-    key: 'service', ids: [1901314149, 1734239893], type: 'one', required: true, show: request, title: ['સેવાનો પ્રકાર', 'Service type'],
+    key: 'service', ids: [1901314149, 1734239893], type: 'one', required: true, title: ['સેવાનો પ્રકાર', 'Service type'],
     options: [['છંટકાવ', 'Spraying'], ['સર્વેલન્સ (પાક આરોગ્ય સર્વે)', 'Surveillance (crop health survey)'], ['બંને', 'Both']],
   },
   {
-    key: 'season', ids: [134703718, 447185371], type: 'one', required: true, show: request, title: ['ઋતુ', 'Season'], options: SEASONS,
+    key: 'season', ids: [134703718, 447185371], type: 'one', required: true, title: ['ઋતુ', 'Season'], options: SEASONS,
     help: ['પાકની ઋતુ પસંદ કરો – નીચે તે ઋતુના પાક દેખાશે', 'Select the season of the crop. The crops for that season appear below.'],
   },
   cropQuestion('cropKharif', 0, [1787634953, 1509457109], [
@@ -111,7 +108,7 @@ export const QUESTIONS = [
     ['નાળિયેર', 'Coconut'], ['લીંબુ', 'Lemon / Citrus'],
   ]),
 
-  { section: ['3. શું, કેટલું અને ક્યાં', '3. What, how much and where'], show: request },
+  { section: ['3. શું, કેટલું અને ક્યાં', '3. What, how much and where'] },
   {
     key: 'spray', ids: [1943212023, 1426941844], type: 'many', other: true, show: spraying, title: ['શું છાંટવું છે?', 'What to spray'],
     options: [
@@ -126,28 +123,25 @@ export const QUESTIONS = [
     options: [['હું લાવીશ', 'I will provide it'], ['સેવા આપનાર વ્યવસ્થા કરે', 'Service provider should arrange it'], ['ખબર નથી – સલાહ આપો', 'Not sure – please advise']],
   },
   {
-    key: 'area', ids: [971056692, 131268718], type: 'number', required: true, show: request, max: 8, pattern: /^(?=.*[1-9])\d+(\.\d+)?$/,
+    key: 'area', ids: [971056692, 131268718], type: 'number', required: true, max: 8, pattern: /^(?=.*[1-9])\d+(\.\d+)?$/,
     title: ['છંટકાવ / સર્વે કરવાનો વિસ્તાર', 'Area to be sprayed / surveyed'], error: ['સંખ્યા લખો, દા.ત. 2.5', 'Enter a number, e.g. 2.5'],
   },
   {
-    key: 'areaUnit', ids: [2062067475, 1060961120], type: 'one', required: true, show: request, title: ['વિસ્તારનો એકમ', 'Area unit'],
+    key: 'areaUnit', ids: [2062067475, 1060961120], type: 'one', required: true, title: ['વિસ્તારનો એકમ', 'Area unit'],
     options: [['એકર', 'Acre'], ['બીઘા', 'Bigha'], ['હેક્ટર', 'Hectare'], ['વીઘા', 'Vigha']],
   },
-  { key: 'survey', ids: [1871229983, 1739631884], type: 'text', max: 200, show: request, title: ['સર્વે નંબર / ખેતરની ઓળખ (વૈકલ્પિક)', 'Survey number / landmark of the field (optional)'] },
+  { key: 'survey', ids: [1871229983, 1739631884], type: 'text', max: 200, title: ['સર્વે નંબર / ખેતરની ઓળખ (વૈકલ્પિક)', 'Survey number / landmark of the field (optional)'] },
   {
-    key: 'maps', ids: [390821353, 67366446], type: 'text', max: 500, show: request,
+    key: 'maps', ids: [390821353, 67366446], type: 'text', max: 500,
     title: ['ખેતરની Google Maps લોકેશન લિંક (વૈકલ્પિક)', 'Google Maps location link of the field (optional)'],
     help: ['Google Maps ખોલો → ખેતર પર લાંબું દબાવો → Share → Copy link → અહીં પેસ્ટ કરો', 'Open Google Maps → long-press on your field → Share → Copy link → paste here'],
   },
-  { key: 'date', ids: [1534453957, 306222926], type: 'date', show: request, title: ['પસંદગીની તારીખ', 'Preferred date'] },
-  { key: 'notes', ids: [542005471, 1078995763], type: 'long', max: 1000, show: request, title: ['અન્ય કોઈ વિગત (વૈકલ્પિક)', 'Any other details (optional)'] },
+  { key: 'date', ids: [1534453957, 306222926], type: 'date', title: ['છંટકાવની તારીખ', 'Date of Spraying'] },
+  { key: 'notes', ids: [542005471, 1078995763], type: 'long', max: 1000, title: ['અન્ય કોઈ વિગત (વૈકલ્પિક)', 'Any other details (optional)'] },
 
-  { section: ['તમારો પ્રશ્ન', 'Your question'], show: (a) => a.purpose === 1 },
-  { key: 'question', ids: [845829546, 413266588], type: 'long', required: true, max: 2000, show: (a) => a.purpose === 1, title: ['તમારો પ્રશ્ન / પૂછપરછ', 'Your question / inquiry'] },
-
-  { section: ['સંમતિ', 'Consent'], show: (a) => a.purpose !== undefined },
+  { section: ['સંમતિ', 'Consent'] },
   {
-    key: 'consent', ids: [645491952, 162227237], type: 'many', required: true, show: (a) => a.purpose !== undefined, title: ['સંમતિ', 'Consent'],
+    key: 'consent', ids: [645491952, 162227237], type: 'many', required: true, title: ['સંમતિ', 'Consent'],
     options: [[
       'હું સંમત છું કે મારી વિગતોનો ઉપયોગ કાર્યક્રમ અને મારા જિલ્લાના સુપરવાઇઝર મારો સંપર્ક કરવા અને ડ્રોન સેવા આપવા માટે કરી શકે છે.',
       'I agree that my details may be used by the programme and my district supervisor to contact me and provide drone services.',

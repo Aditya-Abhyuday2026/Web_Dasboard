@@ -188,7 +188,7 @@ function renderDetail() {
     h('h3', {}, 'Work requested'),
     facts([
       ['Service', SERVICES[r.serviceType]],
-      ['Preferred date', f?.preferredDate && day(`${f.preferredDate}T00:00:00`)],
+      ['Date of spraying', f?.preferredDate && day(`${f.preferredDate}T00:00:00`)],
       ['Season', SEASONS[r.cropSeason]],
       ['Crop', f?.crops.join(', ') || r.crop],
       ['What to spray', f?.sprays.join(', ') || r.spray],

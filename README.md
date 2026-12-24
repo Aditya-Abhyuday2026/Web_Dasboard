@@ -29,9 +29,11 @@ Aadhaar numbers: the script sends only the last 4 digits. The full number stays 
 
 ## Or use the form in this dashboard
 
-`/form` (for example <https://krushi-shetra-dashboard.onrender.com/form>) has the same questions in
+`/form` (for example <https://krushi-shetra-dashboard.onrender.com/form>) asks nearly the same questions in
 Gujarati and English, and sends each answer straight to the dashboard. It needs no Google account or
-script. `/form?lang=en` opens in English. The questions are in `public/form-questions.js`.
+script. `/form?lang=en` opens in English. The questions are in `public/form-questions.js`. Unlike the
+Google Forms it is only for service requests, asks for no email or Aadhaar, and the taluka and village are chosen from the official
+list in `data/gujarat-lgd.json` (a copy of the one in the backend) or typed after choosing "Other".
 
 Google keeps no copy of these answers, so they are lost when the backend restarts until it has a
 database. Also, anyone with this link can find the dashboard, which has no login: add one before

@@ -27,8 +27,7 @@ const HEADERS = {
 };
 const ASSIGNMENT = /^\/api\/requests\/([0-9a-f-]{36})\/assignment$/;
 
-// Aadhaar questions (Gujarati, English): never more than the last 4 digits go further.
-const AADHAAR_ITEMS = ['727873533', '77190581'];
+const PLACES = /^\/api\/places\/(\d{1,4})$/;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const FORM_WINDOW_MS = 10 * 60_000;
 const FORM_LIMIT = 20;
@@ -66,6 +65,10 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
     Object.entries(FILES).map(([path, [name, type]]) => [path, { body: readFileSync(file(name)), type }]),
   );
 
+  // Official list (Local Government Directory), the same file as in the backend and the app.
+  const places = new Map(
+    JSON.parse(readFileSync(file('data/gujarat-lgd.json'), 'utf8')).districts.map(({ c, t }) => [String(c), JSON.stringify({ talukas: t })]),
+  );
   const allowForm = createLimiter();
 
   return createServer(async (req, res) => {
@@ -106,6 +109,8 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
       if (method === 'GET' && assets[url.pathname]) {
         return send(200, assets[url.pathname].body, assets[url.pathname].type);
       }
+      const district = places.get(PLACES.exec(url.pathname)?.[1]);
+      if (method === 'GET' && district) return send(200, district);
       if (method === 'GET' && url.pathname === '/api/overview') {
         return await forward('/supervisor/overview');
       }
@@ -117,7 +122,6 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
         // Only programs fill in the hidden "website" field.
         if (website) return send(200, { success: true, data: { added: 0, unreadable: 0 } });
         if (!UUID.test(id) || !answers || typeof answers !== 'object') throw new Error('Not a form');
-        for (const item of AADHAAR_ITEMS) if (answers[item]) answers[item] = String(answers[item]).slice(-4);
         const response = { id: `web-${id}`, submittedAt: new Date().toISOString(), answers };
         return await forward('/supervisor/form-responses', 'POST', JSON.stringify({ responses: [response] }));
       }

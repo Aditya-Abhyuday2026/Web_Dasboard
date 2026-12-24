@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { QUESTIONS } from '../public/form-questions.js';
 import { createDashboard } from '../server.js';
 
 const ID = '3f6c1b2e-8c1a-4f5e-9d2b-7a1c0e4b5d6f';
@@ -59,7 +60,7 @@ test('passes form responses on with the form key only', async () => {
   ]);
 });
 
-test('sends a farmer form on, without the full Aadhaar number, and limits repeats', async () => {
+test('sends a farmer form on and limits repeats', async () => {
   const calls = [];
   const fetcher = async (url, init) => {
     calls.push([url, init.headers['X-Supervisor-Key'], JSON.parse(init.body).responses[0]]);
@@ -68,7 +69,7 @@ test('sends a farmer form on, without the full Aadhaar number, and limits repeat
   await run({ backendUrl: 'https://api.test', apiKey: 'the-secret', fetcher }, async (base) => {
     const post = (body) => fetch(`${base}/api/form`, { method: 'POST', body: JSON.stringify(body) });
     assert.equal((await fetch(`${base}/form`)).status, 200);
-    assert.equal((await post({ id: ID, answers: { 77190581: '234567890123', 1257597188: 'Asha' } })).status, 200);
+    assert.equal((await post({ id: ID, answers: { 1257597188: 'Asha' } })).status, 200);
     assert.equal((await post({ id: ID, answers: {}, website: 'spam' })).status, 200);
     assert.equal((await post({ id: 'x', answers: {} })).status, 400);
     for (let i = 0; i < 17; i += 1) await post({ id: 'x' });
@@ -77,7 +78,21 @@ test('sends a farmer form on, without the full Aadhaar number, and limits repeat
   assert.equal(calls.length, 1);
   const [url, key, { id, answers }] = calls[0];
   assert.deepEqual([url, key, id], ['https://api.test/api/v1/supervisor/form-responses', 'the-secret', `web-${ID}`]);
-  assert.deepEqual(answers, { 77190581: '0123', 1257597188: 'Asha' });
+  assert.deepEqual(answers, { 1257597188: 'Asha' });
+});
+
+test('has talukas and villages for every district of the form', async () => {
+  const { options } = QUESTIONS.find((question) => question.key === 'district');
+  assert.equal(new Set(options.map(([, , code]) => code)).size, 34);
+  await run({}, async (base) => {
+    for (const [, name, code] of options) {
+      const { talukas } = await (await fetch(`${base}/api/places/${code}`)).json();
+      assert.ok(talukas.length && talukas.every((taluka) => taluka.v.length), name);
+    }
+    const kheda = await (await fetch(`${base}/api/places/450`)).json();
+    assert.ok(kheda.talukas.some((taluka) => taluka.en === 'Nadiad'));
+    assert.equal((await fetch(`${base}/api/places/9999`)).status, 404);
+  });
 });
 
 test('serves only its own files and routes', async () => {
