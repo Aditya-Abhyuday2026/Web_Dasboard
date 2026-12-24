@@ -41,7 +41,7 @@ Render can reach**.
 4. The owner chooses `setup` next to **Run**, presses **Run** and allows access. The log shows the
    form titles and how many responses were sent.
 
-The API behind it, for any other sender: `POST https://krushi-shetra-dashboard.onrender.com/api/form-responses`
+The API behind it, for any other sender: `POST https://krushi-shetra-dashboard-86sl.onrender.com/api/form-responses`
 with the header `X-Form-Key` and `{"responses":[{"id","submittedAt","answers":{"<question id>":"…"}}]}`.
 The key can only add responses; it cannot read anything.
 
@@ -49,7 +49,7 @@ Aadhaar numbers: the script sends only the last 4 digits. The full number stays 
 
 ## Or use the form in this dashboard
 
-`/form` (for example <https://krushi-shetra-dashboard.onrender.com/form>) asks nearly the same questions in
+`/form` (for example <https://krushi-shetra-dashboard-86sl.onrender.com/form>) asks nearly the same questions in
 Gujarati and English, and sends each answer straight to the dashboard. It needs no Google account or
 script. `/form?lang=en` opens in English. The questions are in `public/form-questions.js`. Unlike the
 Google Forms it is only for service requests, asks for no email or Aadhaar, and the taluka and village are chosen from the official

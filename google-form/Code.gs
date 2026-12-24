@@ -11,7 +11,7 @@ const FORM_EDIT_LINKS = [
   'PASTE THE GUJARATI FORM EDIT LINK HERE',
   'PASTE THE ENGLISH FORM EDIT LINK HERE',
 ];
-const API_URL = 'https://krushi-shetra-dashboard.onrender.com/api/form-responses';
+const API_URL = 'https://krushi-shetra-dashboard-86sl.onrender.com/api/form-responses';
 const FORM_KEY = '';
 
 // Aadhaar questions (Gujarati, English): only the last 4 digits are sent.
