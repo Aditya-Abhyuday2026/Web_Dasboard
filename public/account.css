@@ -25,5 +25,3 @@
   .fields{display:none}
   .account main{margin:auto;padding:28px 20px 56px}
 }
-.to-supervisor{display:flex;align-items:center;min-height:44px;color:#fff;font-weight:500}
-.to-supervisor::before{content:"";width:8px;height:8px;margin:0 8px 0 3px;border:solid;border-width:0 0 2px 2px;transform:rotate(45deg)}

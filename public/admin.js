@@ -1,6 +1,6 @@
 import { $, api, call, changePassword, dayTime, empty, field, form, h, send, toast } from './ui.js';
 
-/** The admin panel (/admin). No other page links here. */
+/** The admin panel (/admin). It is separate from the supervisor pages: neither links to the other. */
 const STATUSES = { PENDING: 'Waiting for approval', APPROVED: 'Approved', REJECTED: 'Rejected' };
 const TAGS = { PENDING: 'unassigned', APPROVED: 'completed', REJECTED: 'cancelled' };
 const state = { data: null, status: 'PENDING', busy: false };
@@ -101,8 +101,12 @@ function render() {
 $('refresh').addEventListener('click', () => void load());
 $('password').addEventListener('click', () => changePassword('/api/admin/change-password', load));
 $('logout').addEventListener('click', async () => {
-  await send('POST', '/api/admin/logout', {}).catch(() => undefined);
-  showLogin();
+  try {
+    await send('POST', '/api/admin/logout', {});
+    location.replace('/admin');
+  } catch (error) {
+    toast(error.message);
+  }
 });
 setInterval(() => { if (!document.hidden && state.data && !state.busy) void load(); }, 30_000);
 void load();

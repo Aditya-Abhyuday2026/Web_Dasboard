@@ -1,11 +1,9 @@
-import { QUESTIONS } from './form-questions.js';
+import { DISTRICTS } from './form-questions.js';
 import { $, check, choices, field, form, h, passwordFields, send, upload } from './ui.js';
 
 /** The supervisor's login (/login) and first registration (/register). */
 const MIN_DRONES = 2;
 const MAX_DRONES = 20;
-const districts = QUESTIONS.find((question) => question.key === 'district').options
-  .map(([, name, code]) => [`GJ-D${code}`, name]).sort((a, b) => a[1].localeCompare(b[1]));
 const nodes = (fields) => fields.map((item) => item.node);
 
 function loginPage() {
@@ -41,7 +39,7 @@ function registerPage() {
   const name = field({ name: 'name', label: 'Full name', autocomplete: 'name', maxLength: 60, check: check.name });
   const mobile = field({ name: 'mobile', label: 'Mobile number', type: 'tel', autocomplete: 'username', inputMode: 'tel', check: check.mobile });
   const district = choices({
-    name: 'districtIds', label: 'Districts', options: districts, className: 'many',
+    name: 'districtIds', label: 'Districts', options: DISTRICTS, className: 'many',
     help: 'Select every district you serve. You will see the farmers and pilots of these districts.',
     summary: (names) => (names.length ? `${names.length} selected: ${names.join(', ')}` : 'None selected yet'),
   });

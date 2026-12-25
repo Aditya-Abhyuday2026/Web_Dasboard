@@ -37,6 +37,7 @@ export const TEXT = {
   ],
   another: ['બીજું ફોર્મ ભરો', 'Submit another response'],
   submit: ['સબમિટ કરો', 'Submit'],
+  material: ['નોંધ: છંટકાવની સામગ્રી (દવા / ખાતર) તમારે જાતે લાવવાની રહેશે.', 'Note: You have to arrange the spraying material yourself.'],
   sending: ['મોકલાઈ રહ્યું છે…', 'Sending…'],
   choose: ['પસંદ કરો', 'Choose'],
   other: ['અન્ય', 'Other'],
@@ -118,11 +119,6 @@ export const QUESTIONS = [
     ],
   },
   {
-    key: 'material', ids: [1108440915, 2143546084], type: 'one', required: true, show: spraying,
-    title: ['છંટકાવની દવા કોણ લાવશે?', 'Who will arrange the spray material?'],
-    options: [['હું લાવીશ', 'I will provide it'], ['સેવા આપનાર વ્યવસ્થા કરે', 'Service provider should arrange it'], ['ખબર નથી – સલાહ આપો', 'Not sure – please advise']],
-  },
-  {
     key: 'area', ids: [971056692, 131268718], type: 'number', required: true, max: 8, pattern: /^(?=.*[1-9])\d+(\.\d+)?$/,
     title: ['છંટકાવ / સર્વે કરવાનો વિસ્તાર', 'Area to be sprayed / surveyed'], error: ['સંખ્યા લખો, દા.ત. 2.5', 'Enter a number, e.g. 2.5'],
   },
@@ -148,3 +144,7 @@ export const QUESTIONS = [
     ]],
   },
 ];
+
+/** Every district as [backend id, English name], for the supervisor and pilot registration. */
+export const DISTRICTS = QUESTIONS.find((question) => question.key === 'district').options
+  .map(([, name, code]) => [`GJ-D${code}`, name]).sort((a, b) => a[1].localeCompare(b[1]));

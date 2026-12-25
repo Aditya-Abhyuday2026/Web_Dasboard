@@ -154,6 +154,9 @@ function draw() {
   document.title = TEXT.title[lang];
   for (const id of ['title', 'intro', 'thanks', 'another']) $(id).textContent = TEXT[id][lang];
   $('submit').textContent = TEXT[sending ? 'sending' : 'submit'][lang];
+  $('material').textContent = TEXT.material[lang];
+  // Only a survey needs no spraying material.
+  $('material').hidden = answers.service === 1;
   for (const button of document.querySelectorAll('[data-lang]')) button.setAttribute('aria-pressed', String(Number(button.dataset.lang) === lang));
   $('questions').replaceChildren(...QUESTIONS.filter(visible).map((question) => {
     if (question.section) return h('h2', {}, question.section[lang]);

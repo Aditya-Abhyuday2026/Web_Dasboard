@@ -36,8 +36,8 @@ async function load(force = false) {
 }
 
 function show(data) {
-  const changed = JSON.stringify([data.requests, data.pilots, data.enquiries]) !==
-    JSON.stringify(state.data && [state.data.requests, state.data.pilots, state.data.enquiries]);
+  const changed = JSON.stringify([data.requests, data.pilots]) !==
+    JSON.stringify(state.data && [state.data.requests, state.data.pilots]);
   state.data = data;
   $('me').textContent = data.me.name;
   $('my-districts').textContent = `Your districts: ${data.me.districts.map(({ name }) => name).join(', ')}`;
@@ -229,7 +229,7 @@ function renderRequests() {
   renderDetail();
 }
 
-/* ---------- Pilots and questions ---------- */
+/* ---------- Pilots ---------- */
 
 function table(columns, rows) {
   return h('div', { className: 'panel' }, h('table', {},
@@ -245,23 +245,13 @@ function renderPilots() {
     : empty('No pilots in your districts yet', 'Add a pilot here, or ask them to register in the mobile app.'));
 }
 
-function renderEnquiries() {
-  const { enquiries } = state.data;
-  $('enquiries').replaceChildren(enquiries.length
-    ? table([['Farmer'], ['Mobile'], ['Place'], ['Question'], ['Received']],
-        enquiries.map((q) => [h('strong', {}, q.name), call(q.mobile), `${q.village}, ${q.taluka}, ${q.district}`, q.question, dayTime(q.createdAt)]))
-    : empty('No questions yet', 'Farmers who choose “Only ask a question” in the form appear here.'));
-}
-
 function render() {
   $('filters').hidden = false;
   $('detail').hidden = false;
   $('n-requests').textContent = state.data.requests.length;
   $('n-pilots').textContent = state.data.pilots.length;
-  $('n-enquiries').textContent = state.data.enquiries.length;
   renderRequests();
   renderPilots();
-  renderEnquiries();
 }
 
 function selectTab(tab) {
@@ -274,11 +264,27 @@ function selectTab(tab) {
   }
 }
 
+/** The name at the top leads to the requests that still have to be assigned. */
+function goHome(event) {
+  // A new tab or window opens as usual.
+  if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  Object.assign(state, { stage: 'unassigned', district: '', search: '' });
+  $('search').value = '';
+  selectTab('requests');
+  if (state.data) {
+    renderFilters();
+    open(null);
+  }
+  window.scrollTo(0, 0);
+}
+
+$('home').addEventListener('click', goHome);
 for (const button of document.querySelectorAll('[data-tab]')) button.addEventListener('click', () => selectTab(button.dataset.tab));
 $('add-pilot').addEventListener('click', () => {
   if (!state.data) return;
-  addPilot(state.data.me.districts, (pilot) => {
-    toast(`${pilot.name} is added and can log in to the mobile app`);
+  addPilot(state.data.me.districts, (pilot, own) => {
+    toast(`${pilot.name} is added and can log in to the mobile app${own ? '' : '. Only supervisors of that district see this pilot'}`);
     void load(true);
   });
 });

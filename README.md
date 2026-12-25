@@ -26,7 +26,7 @@ Render can reach**.
   password logs out that account everywhere else.
 - Supervisors add pilots under **Pilots → Add pilot** with the same details as in the mobile app.
   The pilot logs in to the app with the mobile number and password given there.
-- A supervisor sees and assigns only the requests, questions and pilots of their own districts. When
+- A supervisor sees and assigns only the requests and pilots of their own districts. When
   several supervisors have the same district, each of them sees it.
 - Requests from a district without an approved supervisor are kept; the admin panel shows how many.
 - Accounts are kept in the backend. The dashboard and the backend must be updated together.
@@ -52,7 +52,7 @@ Aadhaar numbers: the script sends only the last 4 digits. The full number stays 
 `/form` (for example <https://krushi-shetra-dashboard-86sl.onrender.com/form>) asks nearly the same questions in
 Gujarati and English, and sends each answer straight to the dashboard. It needs no Google account or
 script. `/form?lang=en` opens in English. The questions are in `public/form-questions.js`. Unlike the
-Google Forms it is only for service requests, asks for no email or Aadhaar, and the taluka and village are chosen from the official
+Google Forms it is only for service requests, asks for no email, Aadhaar or who brings the spray material, and the taluka and village are chosen from the official
 list in `data/gujarat-lgd.json` (a copy of the one in the backend) or typed after choosing "Other".
 
 ## 2. Run it on your computer
