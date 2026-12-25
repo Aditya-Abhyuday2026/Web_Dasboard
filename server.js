@@ -96,7 +96,47 @@ async function readBody(req, limit) {
   return Buffer.concat(chunks);
 }
 
-export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
+/** True once the backend itself answers. While a Render backend wakes, Render may answer with its own error page. */
+async function pingBackend(origin) {
+  try {
+    const answer = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(60_000) });
+    await answer.arrayBuffer();
+    return (answer.headers.get('content-type') ?? '').includes('json');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Waits for a sleeping backend before a call is sent, so that no call has to be sent twice.
+ * Render lets a free service sleep after 15 quiet minutes.
+ */
+function createWaker(ping, { quietMs = 10 * 60_000, giveUpMs = 75_000, pauseMs = 2_000 } = {}) {
+  let lastAnswer = -Infinity;
+  let waking;
+  const wake = async () => {
+    const started = Date.now();
+    do {
+      if (await ping()) {
+        lastAnswer = Date.now();
+        return;
+      }
+      await new Promise((done) => setTimeout(done, pauseMs));
+    } while (Date.now() - started < giveUpMs);
+    throw new Error('The backend did not wake up');
+  };
+  return {
+    ready: async () => {
+      if (Date.now() - lastAnswer < quietMs) return;
+      waking ??= wake().finally(() => { waking = undefined; });
+      await waking;
+    },
+    answered: () => { lastAnswer = Date.now(); },
+    failed: () => { lastAnswer = -Infinity; },
+  };
+}
+
+export function createDashboard({ backendUrl, apiKey, fetcher = fetch, ping = pingBackend, wakeTimes }) {
   const origin = (backendUrl ?? '').trim().replace(/\/+$/, '').replace(/\/api\/v1$/, '');
   const assets = Object.fromEntries(
     Object.entries(FILES).map(([path, [name, type]]) => [path, { body: readFileSync(file(name)), type }]),
@@ -106,6 +146,7 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
   const places = new Map(
     JSON.parse(readFileSync(file('data/gujarat-lgd.json'), 'utf8')).districts.map(({ c, t }) => [String(c), JSON.stringify({ talukas: t })]),
   );
+  const waker = createWaker(() => ping(origin), wakeTimes);
   const allowForm = createLimiter(20);
   const allowAccount = createLimiter(40);
   const allowUpload = createLimiter(80);
@@ -130,14 +171,15 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
         return send(503, failure('NOT_CONFIGURED', 'Set BACKEND_URL and SUPERVISOR_API_KEY for the dashboard.'));
       }
       try {
+        await waker.ready();
         const answer = await fetcher(`${origin}/api/v1${path}`, {
           method,
           headers: { ...key, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
           body,
-          // A sleeping Render backend takes up to a minute to wake.
           signal: AbortSignal.timeout(90_000),
         });
         const type = answer.headers.get('content-type') ?? '';
+        if (answer.ok) waker.answered();
         if (answer.ok && /^(application\/pdf|image\/(png|jpeg))$/.test(type)) {
           return send(200, Buffer.from(await answer.arrayBuffer()), type);
         }
@@ -152,8 +194,9 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
         if (answer.ok && onData) json.data = onData(json.data);
         return send(answer.status, json);
       } catch (error) {
+        waker.failed();
         console.error('Backend call failed:', error?.message);
-        return send(502, failure('BACKEND_UNREACHABLE', 'Cannot reach the Krushi Shetra backend. Check that it is running.'));
+        return send(502, failure('BACKEND_UNREACHABLE', 'The server is not answering yet. It may still be starting: wait a minute, then try again.'));
       }
     };
     const tooMany = () => send(429, failure('RATE_LIMITED', 'Too many tries. Try again in 10 minutes.'));
@@ -167,6 +210,8 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch }) {
         return res.end();
       }
       if (method === 'GET' && assets[url.pathname]) {
+        // Start waking the backend while the person is still reading or typing.
+        if (origin && assets[url.pathname].type.startsWith('text/html')) waker.ready().catch(() => {});
         return send(200, assets[url.pathname].body, assets[url.pathname].type);
       }
       const district = places.get(PLACES.exec(url.pathname)?.[1]);

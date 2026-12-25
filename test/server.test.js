@@ -5,7 +5,7 @@ import { createDashboard } from '../server.js';
 
 const ID = '3f6c1b2e-8c1a-4f5e-9d2b-7a1c0e4b5d6f';
 async function run(options, use) {
-  const server = createDashboard(options).listen(0);
+  const server = createDashboard({ ping: async () => true, ...options }).listen(0);
   await new Promise((done) => server.once('listening', done));
   try {
     await use(`http://127.0.0.1:${server.address().port}`);
@@ -41,6 +41,34 @@ test('forwards calls with the key and never shows the key to the browser', async
     ['PUT', assignment, 'the-secret', '{"pilotId":"p"}'],
     ['DELETE', assignment, 'the-secret', undefined],
   ]);
+});
+
+test('waits for a sleeping backend and sends each call once', async () => {
+  let pings = 0;
+  let calls = 0;
+  const options = {
+    backendUrl: 'https://api.test',
+    apiKey: 'the-secret',
+    fetcher: async () => {
+      calls += 1;
+      return Response.json({ success: true, data: { token: 't' } });
+    },
+    wakeTimes: { pauseMs: 1, giveUpMs: 500 },
+  };
+  const login = (base) =>
+    fetch(`${base}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  await run({ ...options, ping: async () => (pings += 1) >= 3 }, async (base) => {
+    assert.equal((await fetch(`${base}/login`)).status, 200);
+    assert.equal((await login(base)).status, 200);
+    assert.equal((await login(base)).status, 200);
+  });
+  assert.deepEqual([pings, calls], [3, 2]);
+  await run({ ...options, ping: async () => false, wakeTimes: { pauseMs: 1, giveUpMs: 20 } }, async (base) => {
+    const answer = await login(base);
+    assert.equal(answer.status, 502);
+    assert.equal((await answer.json()).error.code, 'BACKEND_UNREACHABLE');
+  });
+  assert.equal(calls, 2);
 });
 
 test('passes form responses on with the form key only', async () => {
