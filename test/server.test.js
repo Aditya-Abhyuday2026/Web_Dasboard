@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { filterOptions } from '../public/combobox.js';
 import { QUESTIONS } from '../public/form-questions.js';
 import { createDashboard } from '../server.js';
 
@@ -29,7 +30,7 @@ test('forwards calls with the key and never shows the key to the browser', async
       body: '{"pilotId":"p"}',
     });
     await fetch(`${base}/api/requests/${ID}/assignment`, { method: 'DELETE' });
-    for (const path of ['/', '/app.js', '/style.css', '/login', '/register', '/admin', '/ui.js', '/account.js', '/admin.js', '/add-pilot.js']) {
+    for (const path of ['/', '/app.js', '/style.css', '/login', '/register', '/admin', '/ui.js', '/combobox.js', '/account.js', '/admin.js', '/add-pilot.js']) {
       const answer = await fetch(base + path);
       assert.equal(answer.status, 200);
       assert.ok(!(await answer.text()).includes('the-secret'));
@@ -185,6 +186,17 @@ test('keeps logins in protected cookies and sends each to its own part of the ba
     ['PUT', `/admin/supervisors/${ID}/status`, 'adm.1'],
     ['GET', `/admin/certificates/${ID}`, 'adm.1'],
   ]);
+});
+
+test('typing in a list filters it in both languages, matching beginnings first', () => {
+  const options = [['1', 'Ahmedabad', 'અમદાવાદ'], ['2', 'Dahod', 'દાહોદ'], ['3', 'Devbhumi Dwarka', 'દેવભૂમિ દ્વારકા']];
+  const found = (typed) => filterOptions(options, typed).map(([value]) => value);
+  assert.deepEqual(found(''), ['1', '2', '3']);
+  assert.deepEqual(found(' DAH'), ['2']);
+  assert.deepEqual(found('d'), ['2', '3', '1']);
+  assert.deepEqual(found('દાહ'), ['2']);
+  assert.deepEqual(found('dwarka  dev'), ['3']);
+  assert.deepEqual(found('zzz'), []);
 });
 
 test('passes files both ways and login errors on', async () => {

@@ -28,8 +28,8 @@ export function addPilot(own, added) {
       document: field({ name: 'rpcliDocument', label: 'Upload RPCLI', help: 'PDF, JPG or PNG, up to 5 MB', type: 'file' }),
       uan: field({ name: 'profile.uanNumber', label: 'UAN number', help: 'Unique number of the drone', placeholder: 'e.g. UA-2026-0001', autocomplete: 'off', check: check.uan }),
     };
-    f.state.input.value = 'GJ';
-    if (own.length === 1) f.district.input.value = own[0].id;
+    f.state.value = 'GJ';
+    if (own.length === 1) f.district.value = own[0].id;
     const passwords = passwordFields('password');
     for (const item of [f.email, f.sizes, f.document]) item.node.classList.add('wide');
     const block = (title, about, ...fields) => h('section', { className: 'block' },

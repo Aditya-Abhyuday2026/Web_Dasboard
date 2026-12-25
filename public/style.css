@@ -102,7 +102,7 @@ form>.primary{width:100%;min-height:52px;margin-top:24px}
 .choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .choices label{display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 14px;border:1px solid var(--muted);border-radius:10px;cursor:pointer}
 .choices label:has(:checked){border-color:var(--teal);background:var(--teal-soft)}
-.choices input{min-height:0;width:20px;height:20px;accent-color:var(--teal)}
+.choices input{flex:none;min-height:0;width:20px;height:20px;accent-color:var(--teal)}
 dialog{width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:16px;padding:24px;background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:#0009}
 dialog h2{font-size:24px}dialog h3{font-size:18px;margin:26px 0 0;color:var(--teal-deep)}
@@ -116,7 +116,7 @@ dialog h2{font-size:24px}dialog h3{font-size:18px;margin:26px 0 0;color:var(--te
 .block .field>.error{order:2}
 .block .choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:6px}
 .block ::file-selector-button{font:inherit;font-weight:500;color:var(--teal-deep);background:var(--teal-soft);border:0;border-radius:8px;padding:3px 14px;margin-right:12px;cursor:pointer}
-@media(max-width:620px){.block{padding:16px 14px 18px}.block .columns{grid-template-columns:minmax(0,1fr)}.block .choices{gap:6px}.block .choices label{padding:6px 10px}}
+@media(max-width:620px){.block{padding:16px 14px 18px}.block .columns{grid-template-columns:minmax(0,1fr)}.block .choices{display:flex;gap:6px}.block .choices label{padding:6px 10px}}
 .bar{display:flex;justify-content:flex-end;margin-bottom:16px}
 .menu{position:relative}
 .menu summary{cursor:pointer;min-height:44px;display:flex;align-items:center;padding:0 14px;border:1px solid #ffffff80;border-radius:10px;font-size:16px;list-style:none}
@@ -128,3 +128,16 @@ dialog h2{font-size:24px}dialog h3{font-size:18px;margin:26px 0 0;color:var(--te
 .choices.many{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 8px;max-height:270px;overflow:auto;border:1px solid var(--muted);border-radius:10px;padding:6px;background:var(--card)}
 .choices.many label{border:0;min-height:44px;padding:4px 8px}
 #my-districts{max-width:260px;padding:8px 10px;font-size:14px;color:var(--muted);border-bottom:1px solid var(--line);margin-bottom:4px}
+.combo{position:relative}
+.combo input{width:100%;padding-right:38px!important;text-overflow:ellipsis}
+.combo::after{content:"";position:absolute;right:16px;bottom:20px;width:8px;height:8px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+.combo ul{position:absolute;z-index:6;left:0;right:0;top:calc(100% + 4px);margin:0;padding:6px;list-style:none;max-height:min(300px,45vh);overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--muted);border-radius:12px;box-shadow:0 8px 24px #0003;scroll-margin:12px}
+.combo li{padding:10px 12px;min-height:44px;border-radius:8px;cursor:pointer;overflow-wrap:anywhere}
+.combo li:hover{background:var(--bg)}
+.combo li.active{background:var(--teal-soft)}
+.combo li[aria-selected=true]{font-weight:700}
+.combo li.none{color:var(--muted);cursor:default;background:none}
+.filters #district{width:220px}
+.choices.many>.help{padding:8px}
+.field input[type=search]+.choices{margin-top:8px}
+@media(max-width:620px){.filters #district{flex:1 1 180px}}

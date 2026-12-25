@@ -1,3 +1,4 @@
+import { combobox } from './combobox.js';
 import { PURPOSE, QUESTIONS, TEXT } from './form-questions.js';
 
 const $ = (id) => document.getElementById(id);
@@ -44,7 +45,7 @@ async function loadPlaces() {
   const code = districtCode();
   if (!code || Array.isArray(places[code]) || places[code] === 'loading') return;
   places[code] = 'loading';
-  draw();
+  drawAgain();
   try {
     const response = await fetch(`/api/places/${code}`);
     if (!response.ok) throw new Error('No list');
@@ -53,10 +54,10 @@ async function loadPlaces() {
     places[code] = 'failed';
   }
   // Drawing again would close a list the farmer has open, so only when this district is still chosen.
-  if (districtCode() === code) draw();
+  if (districtCode() === code) drawAgain();
 }
 
-/** The talukas of the chosen district, or the villages of the chosen taluka: [code, name], sorted. */
+/** The talukas of the chosen district, or the villages of the chosen taluka: [code, name, other language], sorted. */
 function placeOptions(question) {
   const talukas = places[districtCode()];
   if (!Array.isArray(talukas)) return [];
@@ -69,19 +70,48 @@ function placeOptions(question) {
     // Two villages can be spelled the same in Gujarati only; the English name tells them apart.
     const twin = found.some((other) => other[2] === gu && other[1] !== en);
     const label = twin ? `${name} (${lang ? gu : en})` : name;
-    if (!names.has(label)) names.set(label, code);
+    if (!names.has(label)) names.set(label, [code, label, lang ? gu : en]);
   }
-  return [...names].map(([label, code]) => [code, label]).sort((a, b) => a[1].localeCompare(b[1], lang ? 'en' : 'gu'));
+  return [...names.values()].sort((a, b) => a[1].localeCompare(b[1], lang ? 'en' : 'gu'));
 }
 
-/** A new district or taluka makes the choices below it wrong. */
-function choosePlace(question, value) {
+/** Draws again and returns to the field the farmer was in. */
+function drawAgain() {
+  const { id } = document.activeElement;
+  draw();
+  if (id) $(id)?.focus();
+}
+
+/** A new district or taluka makes the choices below it wrong. `left`: the farmer went on to another field. */
+function choosePlace(question, value, left) {
   if (question.key === 'district') delete answers.taluka;
   if (question.key !== 'village') delete answers.village;
   delete answers.villageText;
-  setAnswer(question, value, true);
-  $(question.key)?.focus();
-  if (question.key === 'district') loadPlaces();
+  setAnswer(question, value);
+  const update = () => {
+    drawAgain();
+    if (question.key === 'district') loadPlaces();
+  };
+  // Drawing at once would swallow the tap that left this field.
+  if (left) setTimeout(update, 250);
+  else update();
+}
+
+/** A list the farmer can type in; `options` are [answer, name, name in the other language]. */
+function listControl(question, options, { placeholder, disabled, last, describedBy }) {
+  const list = combobox({
+    id: question.key,
+    options: options.map(([answer, ...names]) => [String(answer), ...names]),
+    value: String(answers[question.key] ?? ''),
+    last,
+    noMatch: TEXT.noMatch[lang],
+    attributes: {
+      placeholder, disabled, required: question.required, 'aria-describedby': describedBy,
+      'aria-invalid': errors[question.key] ? 'true' : null,
+    },
+    onchange: (value, left) => choosePlace(question, value === '' ? undefined : value === OTHER ? OTHER : Number(value), left),
+  });
+  return list.node;
 }
 
 function placeControl(question, describedBy) {
@@ -90,14 +120,10 @@ function placeControl(question, describedBy) {
   const waiting = answers[question.parent] !== undefined && state === 'loading';
   const chosen = answers[question.key];
   return [
-    h('select', {
-      id: question.key, required: question.required, disabled: !ready, 'aria-describedby': describedBy,
-      'aria-invalid': errors[question.key] ? 'true' : null,
-      onchange: ({ target: { value } }) => choosePlace(question, value === '' ? undefined : value === OTHER ? OTHER : Number(value)),
-    },
-      h('option', { value: '' }, (waiting ? TEXT.loading : answers[question.parent] === undefined ? question.first : TEXT.choose)[lang]),
-      ready && placeOptions(question).map(([code, label]) => h('option', { value: String(code), selected: chosen === code }, label)),
-      ready && question.other && h('option', { value: OTHER, selected: chosen === OTHER }, TEXT.other[lang])),
+    listControl(question, ready ? placeOptions(question) : [], {
+      placeholder: (waiting ? TEXT.loading : answers[question.parent] === undefined ? question.first : TEXT.type)[lang],
+      disabled: !ready, last: question.other && [OTHER, TEXT.other[lang]], describedBy,
+    }),
     chosen === OTHER && h('input', {
       type: 'text', maxLength: 60, value: answers.villageText ?? '', placeholder: TEXT.otherVillage[lang], 'aria-label': TEXT.otherVillage[lang],
       autocomplete: 'off', required: true, oninput: (event) => { answers.villageText = event.target.value; setAnswer(question, OTHER); },
@@ -170,9 +196,7 @@ function draw() {
       return h('fieldset', { className, id: `q-${key}`, 'aria-describedby': described }, h('legend', {}, title), help, choices(question), error);
     }
     const control = question.type === 'list'
-      ? h('select', { id: key, required: question.required, 'aria-describedby': described, onchange: (event) => choosePlace(question, event.target.value === '' ? undefined : Number(event.target.value)) },
-          h('option', { value: '' }, TEXT.choose[lang]),
-          question.options.map((option, index) => h('option', { value: String(index), selected: answers[key] === index }, option[lang])))
+      ? listControl(question, question.options.map((option, index) => [index, option[lang], option[1 - lang]]), { placeholder: TEXT.type[lang], describedBy: described })
       : question.type === 'place' ? placeControl(question, described) : textControl(question, described);
     return h('div', { className, id: `q-${key}` }, h('label', { htmlFor: key }, title), help, control, error);
   }));
@@ -225,7 +249,9 @@ async function submit(event) {
     problem('fix');
     const box = $(`q-${first.key}`);
     box.scrollIntoView({ block: 'center' });
-    (box.querySelector('input') ?? box.querySelector('select,textarea')).focus({ preventScroll: true });
+    const inputs = box.querySelectorAll('input,textarea');
+    // With "other" chosen the name of the village is missing, not the choice.
+    inputs[first.type === 'place' ? inputs.length - 1 : 0].focus({ preventScroll: true });
     return;
   }
   problem(null);

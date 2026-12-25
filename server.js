@@ -17,6 +17,7 @@ const FILES = {
   '/form.css': ['public/form.css', 'text/css; charset=utf-8'],
   '/icon.svg': ['public/icon.svg', 'image/svg+xml'],
   '/fields.svg': ['public/fields.svg', 'image/svg+xml'],
+  '/combobox.js': ['public/combobox.js', 'text/javascript; charset=utf-8'],
   '/ui.js': ['public/ui.js', 'text/javascript; charset=utf-8'],
   '/add-pilot.js': ['public/add-pilot.js', 'text/javascript; charset=utf-8'],
   '/login': ['public/account.html', 'text/html; charset=utf-8'],

@@ -1,3 +1,5 @@
+import { combobox, filterOptions } from './combobox.js';
+
 /** Shared by the dashboard, login, registration and admin pages. */
 export const $ = (id) => document.getElementById(id);
 
@@ -59,13 +61,14 @@ export const check = {
 let fieldCount = 0;
 /**
  * One labelled field. `name` is the backend's name for it, so its errors find their field.
- * `options` makes it a list; type "file" and "password" get what they need.
+ * `options` makes it a list that typing filters; type "file" and "password" get what they need.
  */
 export function field({ name, label, help, optional, check: rule, options, type = 'text', ...props }) {
   const id = `field-${(fieldCount += 1)}`;
-  const input = options
-    ? h('select', { id, ...props }, h('option', { value: '' }, 'Select'), options.map(([value, text]) => h('option', { value }, text)))
-    : h('input', { id, type, ...props });
+  const list = options && combobox({
+    id, options, attributes: { placeholder: 'Type or select', ...props }, onchange: () => { if (!error.hidden) self.ok(); },
+  });
+  const input = list ? list.input : h('input', { id, type, ...props });
   const error = h('p', { className: 'error', id: `${id}-error`, hidden: true });
   input.setAttribute('aria-describedby', error.id);
   const show = type === 'password' && h('button', {
@@ -80,11 +83,12 @@ export function field({ name, label, help, optional, check: rule, options, type 
   const node = h('div', { className: 'field' },
     h('label', { htmlFor: id }, label, optional ? h('small', {}, ' (optional)') : h('span', { className: 'star', 'aria-hidden': 'true' }, ' *')),
     help && h('p', { className: 'help' }, help),
-    show ? h('div', { className: 'secret' }, input, show) : input,
+    show ? h('div', { className: 'secret' }, input, show) : list ? list.node : input,
     error);
   const self = {
     name, node, input,
-    get value() { return type === 'file' ? input.files[0] : type === 'password' ? input.value : input.value.trim(); },
+    get value() { return list ? list.value : type === 'file' ? input.files[0] : type === 'password' ? input.value : input.value.trim(); },
+    set value(next) { (list || input).value = next; },
     fail(message) {
       error.textContent = message || '';
       error.hidden = !message;
@@ -102,28 +106,44 @@ export function field({ name, label, help, optional, check: rule, options, type 
     },
   };
   if (type === 'file') input.accept = '.pdf,.jpg,.jpeg,.png';
-  input.addEventListener('change', () => { if (!error.hidden) self.ok(); });
+  if (!list) input.addEventListener('change', () => { if (!error.hidden) self.ok(); });
   return self;
 }
 
-/** Tick all that apply. Works like `field`; its value is the list of ticked values. */
-export function choices({ name, label, help, options, className = '', summary }) {
+/**
+ * Tick all that apply. Works like `field`; its value is the list of ticked values. `filter` (its
+ * placeholder) adds a text field that shows only the matching ones; ticked ones stay ticked.
+ */
+export function choices({ name, label, help, options, className = '', summary, filter }) {
   const boxes = options.map(([value]) => h('input', { type: 'checkbox', value }));
   const error = h('p', { className: 'error', id: `field-${(fieldCount += 1)}-error`, hidden: true });
+  const labels = options.map(([, text], index) => h('label', {}, boxes[index], text));
+  const none = h('p', { className: 'help', hidden: true }, 'No match');
+  const search = filter && h('input', {
+    type: 'search', placeholder: filter, 'aria-label': filter, autocomplete: 'off',
+    oninput: () => {
+      const found = filterOptions(options, search.value);
+      labels.forEach((item, index) => { item.hidden = !found.includes(options[index]); });
+      none.hidden = found.length > 0;
+    },
+    // Enter would send the whole form.
+    onkeydown: (event) => { if (event.key === 'Enter') event.preventDefault(); },
+  });
   const chosen = summary && h('p', { className: 'help', role: 'status' });
   const draw = () => {
     if (chosen) chosen.textContent = summary(options.filter((_, index) => boxes[index].checked).map(([, text]) => text));
   };
   const self = {
     name,
-    input: boxes[0],
+    input: search || boxes[0],
     get value() { return boxes.filter((box) => box.checked).map((box) => box.value); },
     fail(message) { error.textContent = message || ''; error.hidden = !message; },
     ok() { self.fail(self.value.length ? null : 'Select at least one'); return self.value.length > 0; },
     node: h('fieldset', { className: 'field', 'aria-describedby': error.id },
       h('legend', {}, label, h('span', { className: 'star', 'aria-hidden': 'true' }, ' *')),
       help && h('p', { className: 'help' }, help),
-      h('div', { className: `choices ${className}` }, options.map(([, text], index) => h('label', {}, boxes[index], text))),
+      search,
+      h('div', { className: `choices ${className}` }, labels, none),
       chosen,
       error),
   };

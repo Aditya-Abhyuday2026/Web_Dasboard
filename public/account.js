@@ -39,7 +39,7 @@ function registerPage() {
   const name = field({ name: 'name', label: 'Full name', autocomplete: 'name', maxLength: 60, check: check.name });
   const mobile = field({ name: 'mobile', label: 'Mobile number', type: 'tel', autocomplete: 'username', inputMode: 'tel', check: check.mobile });
   const district = choices({
-    name: 'districtIds', label: 'Districts', options: DISTRICTS, className: 'many',
+    name: 'districtIds', label: 'Districts', options: DISTRICTS, className: 'many', filter: 'Type to find a district',
     help: 'Select every district you serve. You will see the farmers and pilots of these districts.',
     summary: (names) => (names.length ? `${names.length} selected: ${names.join(', ')}` : 'None selected yet'),
   });

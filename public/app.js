@@ -1,4 +1,5 @@
 import { addPilot } from './add-pilot.js';
+import { combobox } from './combobox.js';
 import { $, api, call, changePassword, day, dayTime, empty, h, send, toast } from './ui.js';
 
 const POLL_MS = 15_000;
@@ -8,6 +9,14 @@ const STAGES = { unassigned: 'To assign', waiting: 'Waiting for pilot', active: 
 const SOURCES = { FORM: 'Google Form', APP: 'Mobile app', PILOT: 'Booked by pilot' };
 
 const state = { data: null, tab: 'requests', stage: 'unassigned', district: '', search: '', openId: null, pick: null, pilotSearch: '', busy: false };
+
+const districtFilter = combobox({
+  id: 'district-filter',
+  options: [['', 'All districts']],
+  attributes: { 'aria-label': 'District' },
+  onchange: (value) => { state.district = value; renderList(); },
+});
+$('district').append(districtFilter.node);
 
 const rupees = (value) => `₹${value.toLocaleString('en-IN')}`;
 const stageOf = (r) =>
@@ -95,8 +104,8 @@ function renderFilters() {
   );
   const districts = [...new Set(state.data.requests.map((r) => r.district))].sort();
   if (state.district && !districts.includes(state.district)) districts.push(state.district);
-  $('district').replaceChildren(h('option', { value: '' }, 'All districts'), ...districts.map((name) => h('option', { value: name }, name)));
-  $('district').value = state.district;
+  districtFilter.setOptions([['', 'All districts'], ...districts.map((name) => [name, name])]);
+  districtFilter.value = state.district;
 }
 
 function renderList() {
@@ -296,7 +305,6 @@ $('logout').addEventListener('click', async () => {
 document.addEventListener('click', (event) => { if (!$('menu').contains(event.target)) $('menu').open = false; });
 $('refresh').addEventListener('click', () => void load(true));
 $('search').addEventListener('input', (event) => { state.search = event.target.value; if (state.data) renderList(); });
-$('district').addEventListener('change', (event) => { state.district = event.target.value; renderList(); });
 setInterval(() => { if (!document.hidden && !state.busy) void load(); }, POLL_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void load(); });
 selectTab('requests');
