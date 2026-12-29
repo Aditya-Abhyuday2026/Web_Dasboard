@@ -533,8 +533,29 @@ function saveMobile(known) {
   });
 }
 
+/** The number behind "Call now" on the Help & Support page of the pilot app. */
+function saveSupport(known) {
+  dialog(known ? 'Change support number' : 'Add support number', (close) => {
+    const number = field({ name: 'phone', label: 'Help & Support number', help: 'Pilots see this number in the mobile app and can call it. Check it twice.', type: 'tel', inputMode: 'tel', autocomplete: 'off', value: known ?? '', check: check.support });
+    return form({
+      fields: () => [number],
+      content: [number.node],
+      button: 'Save',
+      busy: 'Saving…',
+      submit: async () => {
+        await change('POST', '/api/admin/support-phone', { phone: number.value }, 'Support number saved. The app shows it when pilots open Help & Support');
+        close();
+      },
+    });
+  });
+}
+
 function drawProfile(data) {
   return [
+    h('section', { className: 'panel' }, h('h2', {}, 'Help & Support in the mobile app'),
+      facts([['Support number', data.supportPhone ? phone(data.supportPhone) : 'Not saved yet. Pilots cannot call for help from the app.']]),
+      h('div', { className: 'actions' },
+        h('button', { type: 'button', className: 'primary', onclick: () => saveSupport(data.supportPhone) }, data.supportPhone ? 'Change support number' : 'Add support number'))),
     h('section', { className: 'panel' }, h('h2', {}, data.username),
       facts([['Role', 'Admin'], ['Account made', dayTime(data.createdAt)], ['Password', data.passwordChanged ? 'Changed by you' : 'First password, please change it'],
         ['Forgot password number', data.recoveryMobile ? phone(data.recoveryMobile) : 'Not saved yet. Without it, “Forgot password” does not work.']]),

@@ -51,6 +51,8 @@ const CODE = /^(?=.*\d)[A-Z0-9/-]{6,20}$/i;
 export const check = {
   name: (v) => v.length < 2 && 'Enter the full name',
   mobile: (v) => !/^(\+?91|0)?[6-9]\d{9}$/.test(v.replace(/[\s-]/g, '')) && 'Enter a valid 10-digit mobile number',
+  // A mobile, a landline with its area code or a toll-free number.
+  support: (v) => check.mobile(v) && !/^(0\d{9,10}|1[89]\d{8,11})$/.test(v.replace(/[\s()-]/g, '')) && 'Enter a mobile, landline (with area code) or toll-free number',
   uan: (v) => !CODE.test(v) && 'Enter a valid UAN number (6–20 letters, numbers, - or /)',
   rpcli: (v) => !CODE.test(v) && 'Enter a valid RPCLI number (6–20 letters, numbers, - or /)',
   certificate: (v) => !/^(?=.*\d)[A-Z0-9][A-Z0-9 ./-]{2,39}$/i.test(v) && 'Enter a valid certificate number',

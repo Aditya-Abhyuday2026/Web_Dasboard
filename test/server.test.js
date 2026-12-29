@@ -209,6 +209,7 @@ test('resets passwords, and stops and removes accounts with the right session', 
     await call('POST', '/api/admin/requests/seen', '{"items":[]}');
     await call('POST', '/api/requests/seen', '{"items":[]}');
     await call('POST', '/api/admin/recovery-mobile', '{}');
+    await call('POST', '/api/admin/support-phone', '{}');
     await call('POST', '/api/admin/password-reset', '{}');
     assert.equal((await call('PUT', `/api/pilots/${ID}/status`, '{}', 'text/plain')).status, 415);
     assert.equal((await call('POST', '/api/password-reset', '{}', 'text/plain')).status, 415);
@@ -216,7 +217,7 @@ test('resets passwords, and stops and removes accounts with the right session', 
     for (let i = 0; i < 17; i += 1) await call('POST', '/api/password-reset/check', '{}');
     assert.equal((await call('POST', '/api/password-reset', '{}')).status, 429);
   });
-  assert.deepEqual(calls.slice(0, 11), [
+  assert.deepEqual(calls.slice(0, 12), [
     ['POST', '/password-reset/check', undefined, '{"mobile":"1"}'],
     ['POST', '/password-reset', undefined, '{"mobile":"1"}'],
     ['PUT', `/pilots/${ID}/status`, 'sup', '{"status":"STOPPED"}'],
@@ -227,6 +228,7 @@ test('resets passwords, and stops and removes accounts with the right session', 
     ['POST', '/admin/requests/seen', 'adm', '{"items":[]}'],
     ['POST', '/requests/seen', 'sup', '{"items":[]}'],
     ['POST', '/admin/recovery-mobile', 'adm', '{}'],
+    ['POST', '/admin/support-phone', 'adm', '{}'],
     ['POST', '/admin/password-reset', undefined, '{}'],
   ]);
 });

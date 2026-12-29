@@ -57,6 +57,7 @@ const STAFF_ROUTES = {
   'POST /api/requests/seen': ['/requests/seen', SUPERVISOR],
   'GET /api/admin/supervisors': ['/admin/supervisors', ADMIN],
   'POST /api/admin/recovery-mobile': ['/admin/recovery-mobile', ADMIN],
+  'POST /api/admin/support-phone': ['/admin/support-phone', ADMIN],
   'POST /api/admin/notifications/remove': ['/admin/notifications/remove', ADMIN],
   'POST /api/admin/notifications/seen': ['/admin/notifications/seen', ADMIN],
   'POST /api/admin/requests/seen': ['/admin/requests/seen', ADMIN],

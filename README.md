@@ -37,6 +37,7 @@ Render can reach**.
   the item changes, for example because a pilot declines, it counts again.
 - **Stop temporarily** ends the login of a supervisor (admin panel) or pilot (Pilots section) until
   **Start again**. **Remove** deletes the account; a pilot with unfinished jobs cannot be removed.
+- The admin sets the **Help & Support number** of the mobile app under Profile.
 - The admin can use **Forgot password** only after saving a mobile number under Profile.
 - Accounts are kept in the backend. The dashboard and the backend must be updated together.
 
