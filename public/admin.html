@@ -9,19 +9,25 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta+Vaani:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/panel.css">
 <link rel="stylesheet" href="/account.css">
 </head>
-<body>
-<header>
-  <div class="brand"><img src="/icon.svg" alt="" width="36" height="36"><h1>Krushi Shetra <span>Admin</span></h1></div>
-  <div class="sync" id="tools" hidden>
-    <button type="button" id="refresh">Refresh</button>
-    <button type="button" id="password">Change password</button>
-    <button type="button" id="logout">Log out</button>
+<body class="panel-page">
+<aside id="sidebar" aria-label="Admin menu">
+  <a class="brand" href="#dashboard"><img src="/icon.svg" alt="" width="36" height="36"><strong>Krushi Shetra</strong></a>
+  <nav id="sections" aria-label="Sections"></nav>
+  <button type="button" id="logout">Log out</button>
+</aside>
+<button type="button" id="shade" aria-label="Close menu"></button>
+<div class="content">
+  <div class="top" id="top" hidden>
+    <button type="button" id="menu" class="plain" aria-expanded="false" aria-controls="sidebar">Menu</button>
+    <h1 id="title" tabindex="-1"></h1>
+    <button type="button" id="refresh" class="plain">Refresh</button>
   </div>
-</header>
-<div id="alert" role="alert" hidden></div>
-<main id="page"></main>
+  <div id="alert" role="alert" hidden></div>
+  <main id="page"></main>
+</div>
 <div id="toast" role="status" hidden></div>
 <script src="/admin.js" type="module"></script>
 </body>

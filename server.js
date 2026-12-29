@@ -16,12 +16,15 @@ const FILES = {
   '/form-questions.js': ['public/form-questions.js', 'text/javascript; charset=utf-8'],
   '/form.css': ['public/form.css', 'text/css; charset=utf-8'],
   '/icon.svg': ['public/icon.svg', 'image/svg+xml'],
-  '/fields.svg': ['public/fields.svg', 'image/svg+xml'],
   '/combobox.js': ['public/combobox.js', 'text/javascript; charset=utf-8'],
+  '/panel.js': ['public/panel.js', 'text/javascript; charset=utf-8'],
+  '/panel.css': ['public/panel.css', 'text/css; charset=utf-8'],
+  '/login.js': ['public/login.js', 'text/javascript; charset=utf-8'],
   '/ui.js': ['public/ui.js', 'text/javascript; charset=utf-8'],
   '/add-pilot.js': ['public/add-pilot.js', 'text/javascript; charset=utf-8'],
   '/login': ['public/account.html', 'text/html; charset=utf-8'],
   '/register': ['public/account.html', 'text/html; charset=utf-8'],
+  '/forgot-password': ['public/account.html', 'text/html; charset=utf-8'],
   '/account.js': ['public/account.js', 'text/javascript; charset=utf-8'],
   '/account.css': ['public/account.css', 'text/css; charset=utf-8'],
   // Not linked from any page: the admin opens the address directly.
@@ -36,7 +39,8 @@ const HEADERS = {
   'Content-Security-Policy':
     "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
-const ASSIGNMENT = /^\/api\/requests\/([0-9a-f-]{36})\/assignment$/;
+/** Assign a pilot or take the request back; a supervisor without a pilot asks the admin for one. */
+const REQUEST = /^\/api\/(requests\/[0-9a-f-]{36}\/(?:assignment|pilot-request)|admin\/requests\/[0-9a-f-]{36}\/assignment)$/;
 
 const PLACES = /^\/api\/places\/(\d{1,4})$/;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -50,7 +54,12 @@ const ADMIN = 'ks_admin';
 const STAFF_ROUTES = {
   'GET /api/overview': ['/overview', SUPERVISOR],
   'POST /api/pilots': ['/pilots', SUPERVISOR],
+  'POST /api/requests/seen': ['/requests/seen', SUPERVISOR],
   'GET /api/admin/supervisors': ['/admin/supervisors', ADMIN],
+  'POST /api/admin/recovery-mobile': ['/admin/recovery-mobile', ADMIN],
+  'POST /api/admin/notifications/remove': ['/admin/notifications/remove', ADMIN],
+  'POST /api/admin/notifications/seen': ['/admin/notifications/seen', ADMIN],
+  'POST /api/admin/requests/seen': ['/admin/requests/seen', ADMIN],
 };
 /** Calls whose answer is a new session, which goes into the cookie. */
 const SESSION_ROUTES = {
@@ -59,8 +68,13 @@ const SESSION_ROUTES = {
   '/api/admin/login': ['/admin/login', ADMIN],
   '/api/admin/change-password': ['/admin/change-password', ADMIN],
 };
+/** Forgot password: open calls, no login. */
+const RESET_ROUTES = Object.fromEntries(
+  ['/password-reset/check', '/password-reset', '/admin/password-reset/check', '/admin/password-reset'].map((path) => [`/api${path}`, path]),
+);
 const LOGOUTS = { '/api/logout': SUPERVISOR, '/api/admin/logout': ADMIN };
-const SUPERVISOR_STATUS = /^\/api\/admin\/supervisors\/([0-9a-f-]{36})\/status$/;
+/** Stop, start and remove: PUT <account>/status and DELETE <account>. */
+const ACCOUNT = /^\/api\/(admin\/supervisors|pilots)\/([0-9a-f-]{36})(\/status)?$/;
 const CERTIFICATE = /^\/api\/admin\/certificates\/([0-9a-f-]{36})$/;
 
 /** Allows each address `limit` calls per 10 minutes. */
@@ -150,6 +164,7 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch, ping = pi
   const waker = createWaker(() => ping(origin), wakeTimes);
   const allowForm = createLimiter(20);
   const allowAccount = createLimiter(40);
+  const allowReset = createLimiter(20);
   const allowUpload = createLimiter(80);
 
   return createServer(async (req, res) => {
@@ -237,10 +252,13 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch, ping = pi
       }
       const staff = STAFF_ROUTES[`${method} ${url.pathname}`];
       const change = method === 'POST' && SESSION_ROUTES[url.pathname];
-      const status = method === 'PUT' && SUPERVISOR_STATUS.exec(url.pathname);
+      const account = ACCOUNT.exec(url.pathname);
+      const status = method === 'PUT' && account?.[3];
+      const remove = method === 'DELETE' && account && !account[3];
+      const reset = method === 'POST' && RESET_ROUTES[url.pathname];
       const logout = method === 'POST' && LOGOUTS[url.pathname];
       const register = method === 'POST' && url.pathname === '/api/register';
-      if ((staff && method !== 'GET') || change || status || logout || register) {
+      if ((staff && method !== 'GET') || change || status || logout || register || reset) {
         if (!type.startsWith('application/json')) return send(415, failure('BAD_REQUEST', 'Send JSON.'));
       }
       if (logout) {
@@ -248,6 +266,10 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch, ping = pi
         return send(200, { success: true, data: {} });
       }
       if ((change || register) && !allowAccount(address)) return tooMany();
+      if (reset) {
+        if (!allowReset(address)) return tooMany();
+        return await forward(`/supervisor${reset}`, { method, body: await readText(req, 2000) });
+      }
       if (register) {
         return await forward('/supervisor/register', { method, body: await readText(req, 30_000) });
       }
@@ -262,14 +284,15 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch, ping = pi
           },
         });
       }
-      if (status) {
-        return await forward(`/supervisor/admin/supervisors/${status[1]}/status`, {
-          method, body: await readText(req, 2000), headers: session(ADMIN),
+      if (status || remove) {
+        const [, kind, id] = account;
+        return await forward(`/supervisor/${kind}/${id}${status ? '/status' : ''}`, {
+          method, body: status ? await readText(req, 2000) : undefined, headers: session(kind === 'pilots' ? SUPERVISOR : ADMIN),
         });
       }
       if (staff) {
         return await forward(`/supervisor${staff[0]}`, {
-          method, body: method === 'GET' ? undefined : await readText(req, 10_000), headers: session(staff[1]),
+          method, body: method === 'GET' ? undefined : await readText(req, 30_000), headers: session(staff[1]),
         });
       }
       // The farmers' own form page (/form): one submission, no key in the browser.
@@ -288,14 +311,13 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch, ping = pi
         if (!formKey) return send(401, failure('UNAUTHENTICATED', 'Send the form key as X-Form-Key.'));
         return await forward('/forms/responses', { method, body: await readText(req, 90_000), key: { 'X-Form-Key': formKey } });
       }
-      const match = ASSIGNMENT.exec(url.pathname);
-      if (match && method === 'DELETE') {
-        return await forward(`/supervisor/requests/${match[1]}/assignment`, { method, headers: session(SUPERVISOR) });
-      }
-      if (match && method === 'PUT') {
-        if (!type.startsWith('application/json')) return send(415, failure('BAD_REQUEST', 'Send JSON.'));
-        return await forward(`/supervisor/requests/${match[1]}/assignment`, {
-          method, body: await readText(req, 2000), headers: session(SUPERVISOR),
+      const request = REQUEST.exec(url.pathname)?.[1];
+      if (request && (method === 'PUT' || method === 'DELETE')) {
+        if (method === 'PUT' && !type.startsWith('application/json')) return send(415, failure('BAD_REQUEST', 'Send JSON.'));
+        return await forward(`/supervisor/${request}`, {
+          method,
+          body: method === 'PUT' ? await readText(req, 2000) : undefined,
+          headers: session(request.startsWith('admin/') ? ADMIN : SUPERVISOR),
         });
       }
       return send(404, failure('NOT_FOUND', 'Not found'));

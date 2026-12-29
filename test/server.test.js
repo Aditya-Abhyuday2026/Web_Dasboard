@@ -30,7 +30,7 @@ test('forwards calls with the key and never shows the key to the browser', async
       body: '{"pilotId":"p"}',
     });
     await fetch(`${base}/api/requests/${ID}/assignment`, { method: 'DELETE' });
-    for (const path of ['/', '/app.js', '/style.css', '/login', '/register', '/admin', '/ui.js', '/combobox.js', '/account.js', '/admin.js', '/add-pilot.js']) {
+    for (const path of ['/', '/app.js', '/style.css', '/login', '/register', '/forgot-password', '/admin', '/ui.js', '/combobox.js', '/account.js', '/admin.js', '/login.js', '/panel.js', '/panel.css', '/account.css', '/add-pilot.js']) {
       const answer = await fetch(base + path);
       assert.equal(answer.status, 200);
       assert.ok(!(await answer.text()).includes('the-secret'));
@@ -188,6 +188,49 @@ test('keeps logins in protected cookies and sends each to its own part of the ba
   ]);
 });
 
+test('resets passwords, and stops and removes accounts with the right session', async () => {
+  const calls = [];
+  const fetcher = async (url, init) => {
+    calls.push([init.method, url.replace('https://api.test/api/v1/supervisor', ''), init.headers['X-Staff-Session'], init.body]);
+    return Response.json({ success: true, data: {} });
+  };
+  await run({ backendUrl: 'https://api.test', apiKey: 'k', fetcher }, async (base) => {
+    const call = (method, path, body, type = 'application/json') => fetch(base + path, {
+      method, body, headers: { Cookie: 'ks_supervisor=sup; ks_admin=adm', ...(body ? { 'Content-Type': type } : {}) },
+    });
+    assert.equal((await call('POST', '/api/password-reset/check', '{"mobile":"1"}')).status, 200);
+    const reset = await call('POST', '/api/password-reset', '{"mobile":"1"}');
+    assert.equal(reset.headers.get('set-cookie'), null);
+    await call('PUT', `/api/pilots/${ID}/status`, '{"status":"STOPPED"}');
+    await call('DELETE', `/api/pilots/${ID}`);
+    await call('DELETE', `/api/admin/supervisors/${ID}`);
+    await call('POST', '/api/admin/notifications/remove', '{"items":[]}');
+    await call('POST', '/api/admin/notifications/seen', '{"items":[]}');
+    await call('POST', '/api/admin/requests/seen', '{"items":[]}');
+    await call('POST', '/api/requests/seen', '{"items":[]}');
+    await call('POST', '/api/admin/recovery-mobile', '{}');
+    await call('POST', '/api/admin/password-reset', '{}');
+    assert.equal((await call('PUT', `/api/pilots/${ID}/status`, '{}', 'text/plain')).status, 415);
+    assert.equal((await call('POST', '/api/password-reset', '{}', 'text/plain')).status, 415);
+    assert.equal((await call('DELETE', `/api/pilots/${ID}/status`)).status, 404);
+    for (let i = 0; i < 17; i += 1) await call('POST', '/api/password-reset/check', '{}');
+    assert.equal((await call('POST', '/api/password-reset', '{}')).status, 429);
+  });
+  assert.deepEqual(calls.slice(0, 11), [
+    ['POST', '/password-reset/check', undefined, '{"mobile":"1"}'],
+    ['POST', '/password-reset', undefined, '{"mobile":"1"}'],
+    ['PUT', `/pilots/${ID}/status`, 'sup', '{"status":"STOPPED"}'],
+    ['DELETE', `/pilots/${ID}`, 'sup', undefined],
+    ['DELETE', `/admin/supervisors/${ID}`, 'adm', undefined],
+    ['POST', '/admin/notifications/remove', 'adm', '{"items":[]}'],
+    ['POST', '/admin/notifications/seen', 'adm', '{"items":[]}'],
+    ['POST', '/admin/requests/seen', 'adm', '{"items":[]}'],
+    ['POST', '/requests/seen', 'sup', '{"items":[]}'],
+    ['POST', '/admin/recovery-mobile', 'adm', '{}'],
+    ['POST', '/admin/password-reset', undefined, '{}'],
+  ]);
+});
+
 test('typing in a list filters it in both languages, matching beginnings first', () => {
   const options = [['1', 'Ahmedabad', 'અમદાવાદ'], ['2', 'Dahod', 'દાહોદ'], ['3', 'Devbhumi Dwarka', 'દેવભૂમિ દ્વારકા']];
   const found = (typed) => filterOptions(options, typed).map(([value]) => value);
@@ -221,5 +264,29 @@ test('passes files both ways and login errors on', async () => {
   });
   assert.deepEqual(calls[0], [
     'https://api.test/api/v1/supervisor/uploads?purpose=DRONE_CERTIFICATE&fileName=a+b.pdf', 'application/octet-stream', 3,
+  ]);
+});
+
+test('sends pilot requests as the supervisor and admin assignments as the admin', async () => {
+  const calls = [];
+  const fetcher = async (url, init) => {
+    calls.push([init.method, url.split('/api/v1')[1], init.headers['X-Staff-Session'], init.body]);
+    return Response.json({ success: true, data: {} });
+  };
+  await run({ backendUrl: 'https://api.test', apiKey: 'k', fetcher }, async (base) => {
+    const headers = { Cookie: 'ks_supervisor=sup; ks_admin=adm' };
+    const json = { ...headers, 'Content-Type': 'application/json' };
+    for (const path of [`requests/${ID}/pilot-request`, `admin/requests/${ID}/assignment`]) {
+      assert.equal((await fetch(`${base}/api/${path}`, { method: 'PUT', headers, body: '{}' })).status, 415);
+      await fetch(`${base}/api/${path}`, { method: 'PUT', headers: json, body: '{}' });
+      await fetch(`${base}/api/${path}`, { method: 'DELETE', headers });
+    }
+    assert.equal((await fetch(`${base}/api/admin/requests/${ID}/pilot-request`, { method: 'DELETE', headers })).status, 404);
+  });
+  assert.deepEqual(calls, [
+    ['PUT', `/supervisor/requests/${ID}/pilot-request`, 'sup', '{}'],
+    ['DELETE', `/supervisor/requests/${ID}/pilot-request`, 'sup', undefined],
+    ['PUT', `/supervisor/admin/requests/${ID}/assignment`, 'adm', '{}'],
+    ['DELETE', `/supervisor/admin/requests/${ID}/assignment`, 'adm', undefined],
   ]);
 });

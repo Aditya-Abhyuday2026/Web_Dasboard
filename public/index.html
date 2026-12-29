@@ -9,35 +9,45 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta+Vaani:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/panel.css">
 </head>
-<body>
-<header>
-  <a class="brand" id="home" href="/" title="Go to requests to assign"><img src="/icon.svg" alt="" width="36" height="36"><h1>Krushi Shetra <span>Supervisor</span></h1></a>
-  <nav aria-label="Sections">
-    <button type="button" data-tab="requests">Requests <b id="n-requests"></b></button>
-    <button type="button" data-tab="pilots">Pilots <b id="n-pilots"></b></button>
-  </nav>
-  <div class="sync"><a href="/form" target="_blank">Farmer form</a><span id="sync" role="status"></span><button type="button" id="refresh">Refresh</button>
-    <details class="menu" id="menu"><summary id="me">Account</summary><div><p id="my-districts"></p><button type="button" id="password">Change password</button><button type="button" id="logout">Log out</button></div></details></div>
-</header>
+<body class="panel-page in">
+<aside id="sidebar" aria-label="Supervisor menu">
+  <a class="brand" href="#dashboard"><img src="/icon.svg" alt="" width="36" height="36"><strong>Krushi Shetra</strong></a>
+  <nav id="sections" aria-label="Sections"></nav>
+  <a href="/form" target="_blank">Open farmer form</a>
+  <button type="button" id="logout">Log out</button>
+</aside>
+<button type="button" id="shade" aria-label="Close menu"></button>
+<div class="content">
+<div class="top">
+  <button type="button" id="menu" class="plain" aria-expanded="false" aria-controls="sidebar">Menu</button>
+  <h1 id="title" tabindex="-1">Dashboard</h1>
+  <span id="sync" role="status"></span>
+  <button type="button" id="refresh" class="plain">Refresh</button>
+</div>
 <div id="alert" role="alert" hidden></div>
 <main>
-  <section id="requests">
+  <section id="view-dashboard"></section>
+  <section id="view-requests" hidden>
     <div class="filters" id="filters" hidden>
       <div id="statuses" role="group" aria-label="Filter by status"></div>
       <div id="district"></div>
       <input id="search" type="search" placeholder="Search name, mobile, village or number" aria-label="Search requests">
     </div>
-    <div class="split">
-      <div id="list" aria-label="Farmer requests"></div>
-      <aside id="detail" aria-label="Request details" hidden></aside>
+    <ul id="list" class="notices" aria-label="Farmer requests"></ul>
+  </section>
+  <section id="view-pilots" hidden>
+    <p class="muted hello">The pilots of your districts. A stopped pilot cannot log in or get new requests.</p>
+    <div class="tools">
+      <input id="search-pilots" type="search" placeholder="Search name, mobile, district or drone" aria-label="Search pilots">
+      <button type="button" class="primary" id="add-pilot">Add pilot</button>
     </div>
+    <ul id="pilot-list" class="notices" aria-label="Pilots"></ul>
   </section>
-  <section id="pilots" hidden>
-    <div class="bar"><button type="button" class="primary" id="add-pilot">Add pilot</button></div>
-    <div id="pilot-list"></div>
-  </section>
+  <section id="view-profile" hidden></section>
 </main>
+</div>
 <div id="toast" role="status" hidden></div>
 <script src="/app.js" type="module"></script>
 </body>

@@ -228,6 +228,21 @@ export function dialog(title, build) {
   box.showModal();
 }
 
+/** Asks before something important. `run` does it; its error is shown in the window. */
+export function confirmAction({ title, text, button, busy, danger, run }) {
+  dialog(title, (close) => {
+    const node = form({
+      fields: () => [],
+      content: text.map((line) => h('p', { className: 'ask' }, line)),
+      button,
+      busy,
+      submit: async () => { await run(); close(); },
+    });
+    node.classList.toggle('danger', Boolean(danger));
+    return node;
+  });
+}
+
 export function changePassword(path, changed) {
   dialog('Change password', (close) => {
     const current = field({ name: 'currentPassword', label: 'Current password', type: 'password', autocomplete: 'current-password' });

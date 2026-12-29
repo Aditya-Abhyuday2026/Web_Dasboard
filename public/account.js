@@ -1,7 +1,8 @@
 import { DISTRICTS } from './form-questions.js';
-import { $, check, choices, field, form, h, passwordFields, send, upload } from './ui.js';
+import { forgotPassword, showCard } from './login.js';
+import { check, choices, field, form, h, passwordFields, send, upload } from './ui.js';
 
-/** The supervisor's login (/login) and first registration (/register). */
+/** The supervisor's login (/login), first registration (/register) and /forgot-password. */
 const MIN_DRONES = 2;
 const MAX_DRONES = 20;
 const nodes = (fields) => fields.map((item) => item.node);
@@ -12,6 +13,7 @@ function loginPage() {
   const fields = [mobile, password];
   return [
     h('h1', {}, 'Supervisor login'),
+    h('p', { className: 'muted' }, 'Send every farmer’s request to the right pilot.'),
     form({
       fields: () => fields,
       content: nodes(fields),
@@ -22,9 +24,19 @@ function loginPage() {
         location.replace('/');
       },
     }),
+    h('p', { className: 'switch' }, h('a', { href: '/forgot-password' }, 'Forgot password?')),
     h('p', { className: 'switch' }, 'New supervisor? ', h('a', { href: '/register' }, 'Register here')),
   ];
 }
+
+const ROLES = { SUPERVISOR: 'Supervisor (this website)', PILOT: 'Pilot (mobile app)' };
+const forgotPage = () => forgotPassword({
+  intro: 'For supervisors and pilots. Enter your registered mobile number.',
+  login: '/login',
+  accounts: async (mobile) => (await send('POST', '/api/password-reset/check', { mobile })).roles.map((id) => [id, ROLES[id]]),
+  save: (role, mobile, newPassword) => send('POST', '/api/password-reset', { role, mobile, newPassword }),
+  done: (role) => (role === 'PILOT' ? 'Log in to the mobile app with your new password.' : 'Log in with your new password.'),
+});
 
 function droneBlock(index) {
   const fields = [
@@ -87,21 +99,20 @@ function registerPage() {
         await send('POST', '/api/register', {
           name: name.value, mobile: mobile.value, districtIds: district.value, drones, password: passwords[0].value,
         });
-        const done = h('section', { className: 'done', tabIndex: -1, role: 'status' },
+        document.body.classList.remove('registering');
+        showCard([
           h('h1', {}, 'Registration received'),
-          h('p', {}, 'Your request is under process and will be reviewed by the admin within 24–48 hours.'),
-          h('p', {}, 'After approval, log in with your mobile number and password.'),
-          h('a', { href: '/login', className: 'plain' }, 'Go to login'));
-        $('page').replaceChildren(done);
-        scrollTo(0, 0);
-        done.focus();
+          h('p', { className: 'done', role: 'status' }, 'Your request is under process and will be reviewed by the admin within 24–48 hours. After approval, log in with your mobile number and password.'),
+          h('p', { className: 'switch' }, h('a', { href: '/login' }, 'Go to login')),
+        ], { step: true });
       },
     }),
     h('p', { className: 'switch' }, 'Already registered? ', h('a', { href: '/login' }, 'Log in')),
   ];
 }
 
-const registering = location.pathname === '/register';
-document.body.classList.toggle('registering', registering);
-document.title = `${registering ? 'Register' : 'Log in'} · Krushi Shetra`;
-$('page').replaceChildren(...(registering ? registerPage() : loginPage()));
+const page = location.pathname;
+document.title = `${{ '/register': 'Register', '/forgot-password': 'Forgot password' }[page] ?? 'Log in'} · Krushi Shetra`;
+document.body.classList.toggle('registering', page === '/register');
+if (page === '/forgot-password') forgotPage();
+else showCard(page === '/register' ? registerPage() : loginPage());

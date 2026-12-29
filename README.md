@@ -16,8 +16,9 @@ Render can reach**.
 | Address | Who | What |
 | --- | --- | --- |
 | `/register` | New supervisor | Name, mobile number, one or more districts, at least 2 drones (UAN number, DGCA certificate number and file for each) and a password |
-| `/login` | Approved supervisor | Mobile number and password. Opens the dashboard at `/` |
-| `/admin` | Admin | Sees every registration and certificate; approves or rejects. No page links to it |
+| `/login` | Approved supervisor | Mobile number and password. Opens the dashboard at `/`: sidebar with Dashboard (income and jobs of their districts), Requests, Pilots and Profile |
+| `/forgot-password` | Supervisor or pilot | Registered mobile number, then a new password |
+| `/admin` | Admin | Sidebar with Dashboard (a pie chart of the income by district in rupees or percentage, for all time, 6 or 3 months or chosen dates), Farmer requests (the admin chooses the pilot), New supervisors (registrations to approve or reject), Supervisors (all details; stop, remove), Pilots, Notifications (each farmer request and its phase; the number in the menu counts those not opened yet; removable) and Profile. No page links to it |
 
 - The first admin login is in the README of the (private) backend. **Change it at once** with
   "Change password" in the admin panel: anyone can guess it.
@@ -28,7 +29,15 @@ Render can reach**.
   The pilot logs in to the app with the mobile number and password given there.
 - A supervisor sees and assigns only the requests and pilots of their own districts. When
   several supervisors have the same district, each of them sees it.
-- Requests from a district without an approved supervisor are kept; the admin panel shows how many.
+- Requests from a district without an approved supervisor go to **Farmer requests** in the admin panel,
+  where the admin assigns any registered pilot.
+- A supervisor whose own pilots cannot take a request presses **Ask admin for a pilot** in it. The
+  request then appears in the same admin list. If the pilot declines, it goes back to that list.
+- The numbers in both menus count only what was not opened yet. Opening the details lowers them; when
+  the item changes, for example because a pilot declines, it counts again.
+- **Stop temporarily** ends the login of a supervisor (admin panel) or pilot (Pilots section) until
+  **Start again**. **Remove** deletes the account; a pilot with unfinished jobs cannot be removed.
+- The admin can use **Forgot password** only after saving a mobile number under Profile.
 - Accounts are kept in the backend. The dashboard and the backend must be updated together.
 
 ## 1. Connect the Google Forms (once, done by the owner of the forms)

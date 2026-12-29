@@ -1,14 +1,12 @@
 import { addPilot } from './add-pilot.js';
 import { combobox } from './combobox.js';
-import { $, api, call, changePassword, day, dayTime, empty, h, send, toast } from './ui.js';
+import { facts, figure, incomePerMonth, inPhases, line, newDot, pilotChoice, pilotsFor, requestAbout, requestFacts, rupees, sidebar } from './panel.js';
+import { $, api, call, changePassword, confirmAction, day, dayTime, empty, h, phone, send, toast } from './ui.js';
 
 const POLL_MS = 15_000;
-const SERVICES = { SPRAYING: 'Spraying', SURVEILLANCE: 'Surveillance', SURVEILLANCE_AND_SPRAYING: 'Surveillance and spraying' };
-const SEASONS = { kharif: 'Kharif', rabi: 'Rabi', zaid: 'Zaid / summer', other: 'Perennial / horticulture' };
 const STAGES = { unassigned: 'To assign', waiting: 'Waiting for pilot', active: 'In progress', completed: 'Completed', cancelled: 'Cancelled' };
-const SOURCES = { FORM: 'Google Form', APP: 'Mobile app', PILOT: 'Booked by pilot' };
 
-const state = { data: null, tab: 'requests', stage: 'unassigned', district: '', search: '', openId: null, pick: null, pilotSearch: '', busy: false };
+const state = { data: null, stage: 'unassigned', district: '', search: '', openId: null, pick: null, openPilots: new Set(), busy: false };
 
 const districtFilter = combobox({
   id: 'district-filter',
@@ -18,10 +16,13 @@ const districtFilter = combobox({
 });
 $('district').append(districtFilter.node);
 
-const rupees = (value) => `₹${value.toLocaleString('en-IN')}`;
 const stageOf = (r) =>
   r.status === 'NEW' ? (r.pilotId ? 'waiting' : 'unassigned') : r.status === 'COMPLETED' ? 'completed' : r.status === 'CANCELLED' ? 'cancelled' : 'active';
-const tag = (stage) => h('span', { className: `tag ${stage}` }, STAGES[stage]);
+const tag = (stage, label = STAGES[stage]) => h('span', { className: `tag ${stage}` }, label);
+/** Still counts in the menu: nobody is assigned and the details were not opened. */
+const isNew = (r) => stageOf(r) === 'unassigned' && !r.seen;
+/** The admin was asked for a pilot and has not sent one yet. */
+const withAdmin = (r) => Boolean(r.pilotRequestedAt) && stageOf(r) === 'unassigned';
 
 /** `version` stops a slow poll from overwriting the result of an assignment made meanwhile. */
 let version = 0;
@@ -37,7 +38,7 @@ async function load(force = false) {
     if (mine === version) {
       alertText(error.message);
       $('sync').textContent = state.data ? 'Showing the last loaded data' : 'Not connected';
-      if (!state.data) $('list').replaceChildren(empty('No data yet', 'Requests appear here once the backend answers.'));
+      if (!state.data) $('view-dashboard').replaceChildren(empty('No data yet', 'Your figures appear here once the server answers.'));
     }
   } finally {
     $('refresh').disabled = false;
@@ -45,11 +46,9 @@ async function load(force = false) {
 }
 
 function show(data) {
-  const changed = JSON.stringify([data.requests, data.pilots]) !==
-    JSON.stringify(state.data && [state.data.requests, state.data.pilots]);
+  const shown = ({ requests, pilots, analytics, me }) => JSON.stringify([requests, pilots, analytics, me]);
+  const changed = !state.data || shown(data) !== shown(state.data);
   state.data = data;
-  $('me').textContent = data.me.name;
-  $('my-districts').textContent = `Your districts: ${data.me.districts.map(({ name }) => name).join(', ')}`;
   alertText(null);
   const skipped = data.form.skipped ? ` · ${data.form.skipped} unreadable` : '';
   $('sync').textContent = data.form.lastReceivedAt
@@ -64,13 +63,13 @@ function alertText(text) {
   $('alert').textContent = text ?? '';
 }
 
-async function change(requestId, pilotId, message) {
+/** Changes a request; `act` makes the call and gives the new overview. */
+async function change(act, message) {
   state.busy = true;
   renderDetail();
   const mine = ++version;
   try {
-    const path = `/api/requests/${requestId}/assignment`;
-    const data = await (pilotId ? send('PUT', path, { pilotId }) : api(path, { method: 'DELETE' }));
+    const data = await act();
     state.pick = null;
     if (mine === version) show(data);
     toast(message);
@@ -111,80 +110,67 @@ function renderFilters() {
 function renderList() {
   const items = visibleRequests();
   if (!items.length) {
-    $('list').replaceChildren(state.data.requests.length
+    $('list').replaceChildren(h('li', {}, state.data.requests.length
       ? empty('Nothing here', 'No request matches these filters.')
-      : empty('No requests yet', 'New form and mobile app requests appear here.'));
+      : empty('No requests yet', 'New form and mobile app requests appear here.')));
     return;
   }
-  $('list').replaceChildren(...items.map((r) =>
-    h('button', { type: 'button', className: 'row', 'aria-current': r.id === state.openId ? 'true' : null, onclick: () => open(r.id) },
-      h('strong', {}, r.farmerName), tag(stageOf(r)),
-      h('span', {}, [r.crop ?? r.form?.crops.join(', '), SERVICES[r.serviceType]].filter(Boolean).join(' · ')),
-      h('small', {}, day(r.createdAt)),
-      h('small', {}, `${r.village}, ${r.taluka}, ${r.district}`),
-      h('small', {}, r.pilotName ?? ''))));
+  $('list').replaceChildren(...items.map((r) => {
+    const isOpen = r.id === state.openId;
+    return line({ name: 'request', open: isOpen, toggle: (open, node) => toggleRequest(r.id, open, node) }, [
+      isNew(r) && newDot(),
+      h('strong', {}, r.farmerName),
+      h('span', { className: 'about' }, requestAbout(r)),
+      withAdmin(r) ? tag('waiting', 'Asked admin for a pilot') : tag(stageOf(r)),
+      h('time', { dateTime: r.createdAt }, day(r.createdAt)),
+    ], isOpen && requestDetails(r));
+  }));
 }
 
-function open(id) {
-  state.openId = id;
-  state.pick = null;
-  state.pilotSearch = '';
-  renderList();
+/** One request is open at a time, because the chosen pilot belongs to it. */
+function toggleRequest(id, open, node) {
+  if (!open) {
+    if (state.openId === id) state.openId = null;
+    return;
+  }
+  void seen(state.data.requests.find((r) => r.id === id), node);
+  if (state.openId === id) return;
+  Object.assign(state, { openId: id, pick: null });
   renderDetail();
-  document.querySelector('.split').classList.toggle('open', id !== null);
-  if (matchMedia('(max-width: 860px)').matches) window.scrollTo(0, 0);
+  // Closing a long one above moves this one; keep the clicked line in sight.
+  if (node.getBoundingClientRect().top < 80) node.scrollIntoView();
 }
 
-function facts(rows) {
-  return h('dl', {}, rows.filter(([, value]) => value !== null && value !== undefined && value !== '').flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)]));
+/** The details are on screen: the request no longer counts in the menu, on any device. */
+async function seen(r, node) {
+  if (!r || !isNew(r)) return;
+  r.seen = true;
+  node.querySelector('.new')?.remove();
+  frame.draw(state.data);
+  // An answer already on its way does not know this yet.
+  if (!state.busy) version += 1;
+  try {
+    await send('POST', '/api/requests/seen', { items: [{ id: r.id, at: r.updatedAt }] });
+  } catch (error) {
+    if (error.status === 401) return location.replace('/login');
+    // The next refresh brings the right number back.
+    toast(error.message);
+  }
 }
 
+/** Fills the open request again. */
 function renderDetail() {
   const r = state.data?.requests.find((item) => item.id === state.openId);
-  if (!r) {
-    $('detail').replaceChildren(empty('Select a request', 'Choose a farmer to see the details and assign a pilot.'));
-    return;
-  }
-  const f = r.form;
-  const stage = stageOf(r);
-  const maps = f?.mapsLink ?? (r.coordinates && `https://www.google.com/maps?q=${r.coordinates.latitude},${r.coordinates.longitude}`);
-  const vighas = r.vighas === null ? null : `${r.vighas} vigha`;
-  const area = f?.area ? `${f.area} ${f.areaUnit}${vighas && !['vigha', 'bigha'].includes(f.areaUnit) ? ` (about ${vighas})` : ''}` : vighas;
-  $('detail').replaceChildren(
-    h('button', { type: 'button', className: 'plain back', onclick: () => open(null) }, 'Back to list'),
-    h('div', { className: 'head' },
-      h('div', {}, h('h2', {}, r.farmerName), h('p', { className: 'muted' }, `${r.requestNumber} · ${f?.responseId.startsWith('web-') ? 'Web form' : SOURCES[r.source]} · ${dayTime(r.createdAt)}`)),
-      tag(stage)),
-    assignBlock(r, stage),
-    h('h3', {}, 'Farmer'),
-    facts([
-      ['Mobile', call(r.farmerMobile)],
-      ['Email', f?.email && h('a', { href: `mailto:${f.email}` }, f.email)],
-      ['Aadhaar', f?.maskedAadhaar],
-      ['Village', r.village],
-      ['Taluka', r.taluka],
-      ['District', r.district],
-    ]),
-    h('h3', {}, 'Work requested'),
-    facts([
-      ['Service', SERVICES[r.serviceType]],
-      ['Date of spraying', f?.preferredDate && day(`${f.preferredDate}T00:00:00`)],
-      ['Season', SEASONS[r.cropSeason]],
-      ['Crop', f?.crops.join(', ') || r.crop],
-      ['What to spray', f?.sprays.join(', ') || r.spray],
-      ['Spray material', f?.materialBy],
-      ['Area', area],
-      ['Field', f ? f.surveyNumber : r.landmark],
-      ['Location', maps && h('a', { href: maps, target: '_blank', rel: 'noopener noreferrer' }, 'Open in Google Maps')],
-      ['Other details', f?.notes],
-      ['Estimated cost', rupees(r.estimatedCost)],
-    ]),
-  );
+  const index = r ? visibleRequests().indexOf(r) : -1;
+  $('list').children[index]?.querySelector('.more')?.replaceChildren(...requestDetails(r));
 }
+
+const requestDetails = (r) => [...requestFacts(r), assignBlock(r, stageOf(r))];
 
 function assignBlock(r, stage) {
   const history = [
     ['Pilot', r.pilotName],
+    ['Pilot’s mobile', r.pilotMobile && call(r.pilotMobile)],
     ['Assigned', r.assignedAt && dayTime(r.assignedAt)],
     ['Accepted', r.acceptedAt && dayTime(r.acceptedAt)],
     ['Started', r.startedAt && dayTime(r.startedAt)],
@@ -193,103 +179,162 @@ function assignBlock(r, stage) {
   ];
   if (r.status !== 'NEW') return h('div', { className: 'assign' }, h('h3', {}, 'Progress'), facts(history));
 
-  const pilots = state.data.pilots;
-  const others = pilots.filter((pilot) => pilot.id !== r.pilotId);
-  const box = h('div', { className: 'pick', role: 'radiogroup', 'aria-label': 'Pilots' });
-  const button = h('button', { type: 'button', className: 'primary' });
-  const updateButton = () => {
-    const pilot = pilots.find((item) => item.id === state.pick);
-    button.disabled = state.busy || !pilot;
-    button.textContent = state.busy ? 'Saving…' : pilot ? `Assign to ${pilot.name}` : 'Choose a pilot';
-  };
-  const drawPilots = () => {
-    const query = state.pilotSearch.toLowerCase();
-    const near = (pilot) => pilot.district === r.district;
-    const shown = others
-      .filter((pilot) => `${pilot.name} ${pilot.mobile} ${pilot.district ?? ''}`.toLowerCase().includes(query))
-      .sort((a, b) => near(b) - near(a) || a.jobs.waiting + a.jobs.active - (b.jobs.waiting + b.jobs.active));
-    box.replaceChildren(...(shown.length ? shown.map((pilot) =>
-      h('label', {},
-        h('input', { type: 'radio', name: 'pilot', value: pilot.id, checked: state.pick === pilot.id, disabled: state.busy, onchange: () => { state.pick = pilot.id; updateButton(); } }),
-        h('span', {}, h('strong', {}, pilot.name), h('br'),
-          h('small', { className: near(pilot) ? 'near' : 'muted' }, near(pilot) ? `${pilot.district}, same district` : (pilot.district ?? 'District not given')),
-          r.declinedBy.some((item) => item.id === pilot.id) && h('small', { className: 'muted' }, ' · declined this request')),
-        h('small', { className: 'muted' }, `${pilot.jobs.waiting + pilot.jobs.active} open`))) : [empty('No pilot found', pilots.length ? 'Try another name or district.' : 'No pilot is registered in your districts. Add one in the Pilots section, or ask them to register in the mobile app.')]));
-  };
-  drawPilots();
-  updateButton();
-  button.addEventListener('click', () => {
-    const pilot = pilots.find((item) => item.id === state.pick);
-    if (pilot) void change(r.id, pilot.id, `Sent to ${pilot.name}`);
+  const { pilots } = state.data;
+  const others = pilotsFor(r, pilots.map((pilot) => ({ ...pilot, open: pilot.jobs.waiting + pilot.jobs.active })));
+  const asked = withAdmin(r);
+  const assignment = `/api/requests/${r.id}/assignment`;
+  const pilotRequest = `/api/requests/${r.id}/pilot-request`;
+  const { list, button } = pilotChoice({
+    r, pilots: others, pick: state.pick, busy: state.busy,
+    picked: (id) => { state.pick = id; },
+    assign: (pilot) => void change(() => send('PUT', assignment, { pilotId: pilot.id }), `Sent to ${pilot.name}`),
   });
+  const plain = (label, act, message) =>
+    h('button', { type: 'button', className: 'plain', disabled: state.busy, onclick: () => void change(act, message) }, label);
+  // The admin helps only when no own pilot is left to ask.
+  const canAsk = stage === 'unassigned' && !asked && others.every(({ id }) => r.declinedBy.some((item) => item.id === id));
   return h('div', { className: 'assign' },
     h('h3', {}, stage === 'waiting' ? 'Change pilot' : 'Assign a pilot'),
     stage === 'waiting' && facts(history),
-    r.declinedBy.length > 0 && stage === 'unassigned' && h('p', { className: 'note' }, `Declined by ${r.declinedBy.map((item) => item.name).join(', ')}. Choose another pilot.`),
-    pilots.length > 5 && h('input', { id: 'pilot-search', type: 'search', placeholder: 'Search pilots', 'aria-label': 'Search pilots', value: state.pilotSearch, oninput: (event) => { state.pilotSearch = event.target.value; drawPilots(); } }),
-    pilots.length > 0 && !others.length ? h('p', { className: 'muted' }, 'No other pilot is registered.') : box,
+    asked && h('p', { className: 'note' }, `You asked the admin for a pilot on ${dayTime(r.pilotRequestedAt)}. The pilot’s name appears here once the admin has chosen one.`),
+    r.declinedBy.length > 0 && stage === 'unassigned' && h('p', { className: 'note' }, `Declined by ${r.declinedBy.map((item) => item.name).join(', ')}.${asked ? '' : canAsk ? ' No other pilot of yours is free: ask the admin for one.' : ' Choose another pilot.'}`),
+    others.length > 0 ? list : !asked && h('p', { className: 'muted' }, stage === 'waiting' ? 'You have no other pilot for this request.'
+      : pilots.length ? 'None of your pilots can take this request now. The admin can send one from another district.'
+        : 'No pilot is registered in your districts. The admin can send one from another district.'),
     h('div', { className: 'actions' }, others.length > 0 && button,
-      stage === 'waiting' && h('button', { type: 'button', className: 'plain', disabled: state.busy, onclick: () => void change(r.id, null, 'Taken back from the pilot') }, `Take back from ${r.pilotName ?? 'pilot'}`)));
+      canAsk && h('button', { type: 'button', className: others.length ? 'plain' : 'primary', disabled: state.busy,
+        onclick: () => void change(() => send('PUT', pilotRequest, {}), 'The admin was asked for a pilot') }, state.busy ? 'Saving…' : 'Ask admin for a pilot'),
+      asked && plain('Cancel request to admin', () => api(pilotRequest, { method: 'DELETE' }), 'Request to the admin cancelled'),
+      stage === 'waiting' && plain(`Take back from ${r.pilotName ?? 'pilot'}`, () => api(assignment, { method: 'DELETE' }), 'Taken back from the pilot')));
 }
 
 function renderRequests() {
   renderFilters();
   renderList();
-  renderDetail();
 }
 
 /* ---------- Pilots ---------- */
 
-function table(columns, rows) {
-  return h('div', { className: 'panel' }, h('table', {},
-    h('thead', {}, h('tr', {}, columns.map(([label, num]) => h('th', { className: num ? 'num' : '', scope: 'col' }, label)))),
-    h('tbody', {}, rows.map((cells) => h('tr', {}, cells.map((cell, i) => h('td', { 'data-l': columns[i][0], className: columns[i][1] ? 'num' : '' }, cell ?? '–')))))));
+/** Runs a change to a pilot and shows the new overview. */
+async function pilotChange(request, message) {
+  state.busy = true;
+  const mine = ++version;
+  try {
+    const data = await request();
+    if (mine === version) show(data);
+    toast(message);
+  } finally {
+    state.busy = false;
+  }
+}
+const pilotStatus = (pilot, status, message) =>
+  pilotChange(() => send('PUT', `/api/pilots/${pilot.id}/status`, { status }), message);
+
+const jobs = (count) => `${count} ${count === 1 ? 'request' : 'requests'}`;
+function pilotActions(pilot) {
+  const { waiting, active } = pilot.jobs;
+  const returned = waiting > 0 && `${jobs(waiting)} not accepted yet ${waiting === 1 ? 'comes' : 'come'} back to you to assign again.`;
+  const stop = () => confirmAction({
+    title: `Stop ${pilot.name}?`,
+    text: ['They are logged out of the app and cannot log in or get new requests until you press "Start again". Nothing is deleted.',
+      returned,
+      active > 0 && `${jobs(active)} in progress ${active === 1 ? 'stays' : 'stay'} with this pilot, who can finish only after you start them again.`].filter(Boolean),
+    button: 'Stop temporarily', busy: 'Stopping…',
+    run: () => pilotStatus(pilot, 'STOPPED', `${pilot.name} is stopped`),
+  });
+  const remove = () => confirmAction({
+    title: `Remove ${pilot.name}?`,
+    text: ['Their account and RPCLI document are deleted. This cannot be undone. Completed work stays in the list.', returned].filter(Boolean),
+    button: 'Remove completely', busy: 'Removing…', danger: true,
+    run: () => pilotChange(() => api(`/api/pilots/${pilot.id}`, { method: 'DELETE' }), `${pilot.name} is removed`),
+  });
+  const start = (event) => {
+    event.currentTarget.disabled = true;
+    pilotStatus(pilot, 'ACTIVE', `${pilot.name} can work again`).catch((error) => { toast(error.message); renderPilots(); });
+  };
+  return h('div', { className: 'actions' },
+    h('button', { type: 'button', className: 'plain', onclick: pilot.stopped ? start : stop }, pilot.stopped ? 'Start again' : 'Stop'),
+    h('button', { type: 'button', className: 'remove', onclick: remove }, 'Remove'));
 }
 
+/** The same list as in the admin panel, with the buttons to manage each pilot. */
 function renderPilots() {
   const { pilots } = state.data;
-  $('pilot-list').replaceChildren(pilots.length
-    ? table([['Name'], ['Mobile'], ['District'], ['Drone UAN'], ['Drone size'], ['Registered'], ['Waiting', true], ['In progress', true], ['Completed', true]],
-        pilots.map((p) => [h('strong', {}, p.name), call(p.mobile), p.district, p.uanNumber, p.categories.map((c) => c[0].toUpperCase() + c.slice(1)).join(', ') || null, day(p.registeredAt), String(p.jobs.waiting), String(p.jobs.active), String(p.jobs.completed)]))
-    : empty('No pilots in your districts yet', 'Add a pilot here, or ask them to register in the mobile app.'));
+  const words = $('search-pilots').value.toLowerCase().split(/\s+/);
+  const shown = pilots.filter((p) => words.every((word) => `${p.name} ${p.mobile} ${p.district ?? ''} ${p.uanNumber ?? ''}`.toLowerCase().includes(word)));
+  $('pilot-list').replaceChildren(...(shown.length ? shown.map(pilotLine)
+    : [h('li', {}, empty('Nothing here', pilots.length ? 'No pilot matches.' : 'Add a pilot here, or ask them to register in the mobile app.'))]));
+}
+const pilotLine = (p) => line({ open: state.openPilots.has(p.id), toggle: (open) => { state.openPilots[open ? 'add' : 'delete'](p.id); } }, [
+  h('strong', {}, p.name),
+  h('span', { className: 'about' }, [phone(p.mobile), p.district].filter(Boolean).join(' · ')),
+  p.stopped ? h('span', { className: 'tag stopped' }, 'Stopped') : h('span', { className: 'tag completed' }, 'Working'),
+], facts([
+  ['Mobile', call(p.mobile)], ['District', p.district], ['Registered', day(p.registeredAt)],
+  ['Drone (UAN)', p.uanNumber], ['Drone size', p.categories.map((c) => c[0].toUpperCase() + c.slice(1)).join(', ')],
+  ['Waiting', p.jobs.waiting], ['In progress', p.jobs.active], ['Completed', p.jobs.completed],
+]), pilotActions(p));
+$('search-pilots').addEventListener('input', () => { if (state.data) renderPilots(); });
+
+/* ---------- Dashboard and profile ---------- */
+
+function renderDashboard() {
+  const { analytics: a, pilots, me } = state.data;
+  const stopped = pilots.filter((pilot) => pilot.stopped).length;
+  /** Opens the requests with this filter. */
+  const requests = (stage) => ({ href: '#requests', onclick: () => {
+    Object.assign(state, { stage, district: '', search: '', openId: null });
+    $('search').value = '';
+    renderRequests();
+  } });
+  $('view-dashboard').replaceChildren(
+    h('p', { className: 'muted hello' }, `Welcome, ${me.name}. These figures are for ${me.districts.map(({ name }) => name).join(', ')}.`),
+    h('div', { className: 'figures' },
+      figure('Total income', rupees(a.received), 'Paid by farmers'),
+      figure('Payment pending', rupees(a.pending), 'For completed jobs'),
+      figure('All requests', String(a.requests), `${inPhases(a, 'CANCELLED')} cancelled`, requests('all')),
+      figure('Pilots', String(pilots.length), stopped ? `${stopped} stopped` : 'In your districts', { href: '#pilots' }),
+      figure('Jobs completed', String(a.completed), `${a.vighas.toLocaleString('en-IN')} vigha sprayed`, requests('completed')),
+      figure('Jobs in progress', String(inPhases(a, 'ACCEPTED', 'SURVEILLANCE', 'SPRAYING')), 'Accepted by a pilot', requests('active')),
+      figure('Waiting for pilot', String(inPhases(a, 'WAITING_PILOT')), 'Not accepted yet', requests('waiting')),
+      figure('To assign', String(inPhases(a, 'TO_ASSIGN')), 'Requests without a pilot', requests('unassigned'))),
+    incomePerMonth(a.months));
+}
+
+function renderProfile() {
+  const { me } = state.data;
+  $('view-profile').replaceChildren(h('section', { className: 'panel' }, h('h2', {}, me.name),
+    facts([['Role', 'Supervisor'], ['Mobile', phone(me.mobile)], [me.districts.length === 1 ? 'District' : 'Districts', me.districts.map(({ name }) => name).join(', ')]]),
+    h('div', { className: 'actions' },
+      h('button', { type: 'button', className: 'primary', onclick: () => changePassword('/api/change-password') }, 'Change password'),
+      h('button', { type: 'button', className: 'plain', onclick: logout }, 'Log out'))));
+}
+
+const SECTIONS = {
+  dashboard: { label: 'Dashboard' },
+  requests: { label: 'Requests', badge: (data) => data.requests.filter(isNew).length },
+  pilots: { label: 'Pilots' },
+  profile: { label: 'Profile' },
+};
+const frame = sidebar(SECTIONS, 'Krushi Shetra', () => {
+  if (state.data) showSection();
+  return Boolean(state.data);
+});
+
+function showSection() {
+  frame.draw(state.data);
+  for (const key of Object.keys(SECTIONS)) $(`view-${key}`).hidden = key !== frame.route().section;
 }
 
 function render() {
   $('filters').hidden = false;
-  $('detail').hidden = false;
-  $('n-requests').textContent = state.data.requests.length;
-  $('n-pilots').textContent = state.data.pilots.length;
+  showSection();
+  renderDashboard();
+  renderProfile();
   renderRequests();
   renderPilots();
 }
 
-function selectTab(tab) {
-  state.tab = tab;
-  for (const button of document.querySelectorAll('[data-tab]')) {
-    const current = button.dataset.tab === tab;
-    if (current) button.setAttribute('aria-current', 'page');
-    else button.removeAttribute('aria-current');
-    $(button.dataset.tab).hidden = !current;
-  }
-}
-
-/** The name at the top leads to the requests that still have to be assigned. */
-function goHome(event) {
-  // A new tab or window opens as usual.
-  if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-  event.preventDefault();
-  Object.assign(state, { stage: 'unassigned', district: '', search: '' });
-  $('search').value = '';
-  selectTab('requests');
-  if (state.data) {
-    renderFilters();
-    open(null);
-  }
-  window.scrollTo(0, 0);
-}
-
-$('home').addEventListener('click', goHome);
-for (const button of document.querySelectorAll('[data-tab]')) button.addEventListener('click', () => selectTab(button.dataset.tab));
 $('add-pilot').addEventListener('click', () => {
   if (!state.data) return;
   addPilot(state.data.me.districts, (pilot, own) => {
@@ -297,15 +342,13 @@ $('add-pilot').addEventListener('click', () => {
     void load(true);
   });
 });
-$('password').addEventListener('click', () => { $('menu').open = false; changePassword('/api/change-password'); });
-$('logout').addEventListener('click', async () => {
+async function logout() {
   await send('POST', '/api/logout', {}).catch(() => undefined);
   location.replace('/login');
-});
-document.addEventListener('click', (event) => { if (!$('menu').contains(event.target)) $('menu').open = false; });
+}
+$('logout').addEventListener('click', logout);
 $('refresh').addEventListener('click', () => void load(true));
 $('search').addEventListener('input', (event) => { state.search = event.target.value; if (state.data) renderList(); });
 setInterval(() => { if (!document.hidden && !state.busy) void load(); }, POLL_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void load(); });
-selectTab('requests');
 void load();
