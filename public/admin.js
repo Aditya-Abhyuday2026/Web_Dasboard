@@ -1,6 +1,6 @@
 import { forgotPassword, showCard } from './login.js';
 import { facts, inPhases, line as row, newDot, PHASES, pie, pilotChoice, pilotsFor, requestAbout, requestFacts, rupees, SERVICES, sidebar, table } from './panel.js';
-import { $, api, call, changePassword, check, confirmAction, day, dayTime, dialog, empty, field, form, h, phone, send, toast } from './ui.js';
+import { $, api, call, changePassword, check, confirmAction, day, dayTime, dialog, empty, field, form, h, newPilotPassword, phone, send, toast } from './ui.js';
 
 /**
  * The admin panel (/admin). It is separate from the supervisor pages: neither links to the other.
@@ -425,12 +425,15 @@ function actions(item) {
 const pilotTag = ({ stopped }) => (stopped ? tag('Stopped', 'stopped') : tag('Working', 'completed'));
 const pilotTable = (pilots) => table(['Name', 'Mobile', 'District', 'Account', 'In progress', 'Completed'],
   pilots.map((pilot) => [h('strong', {}, pilot.name), call(pilot.mobile), pilot.district, pilotTag(pilot), String(pilot.active), String(pilot.completed)]), 4);
+const pilotPassword = (pilot) => newPilotPassword(pilot, (newPassword) =>
+  change('PUT', `/api/admin/pilots/${pilot.id}/password`, { newPassword }, `New password for ${pilot.name} saved`));
 const pilotLine = (pilot) => line(pilot.id, [
   h('strong', {}, pilot.name),
   h('span', { className: 'about' }, [phone(pilot.mobile), pilot.district].filter(Boolean).join(' · ')),
   pilotTag(pilot),
 ], facts([['Mobile', call(pilot.mobile)], ['District', pilot.district ?? 'Not given'], ['Account', pilot.stopped ? 'Stopped' : 'Working'],
-  ['Waiting to accept', pilot.waiting], ['Jobs in progress', pilot.active], ['Jobs completed', pilot.completed]]));
+  ['Waiting to accept', pilot.waiting], ['Jobs in progress', pilot.active], ['Jobs completed', pilot.completed]]),
+  h('div', { className: 'actions' }, h('button', { type: 'button', className: 'plain', onclick: () => pilotPassword(pilot) }, 'Set new password')));
 
 function drawPilots({ pilots }) {
   const list = h('ul', { className: 'notices' });
@@ -440,7 +443,7 @@ function drawPilots({ pilots }) {
   };
   draw();
   return [
-    h('p', { className: 'muted' }, 'Supervisors add, stop and remove the pilots of their districts.'),
+    h('p', { className: 'muted' }, 'Supervisors add, stop and remove the pilots of their districts. If a pilot forgets the password, you or their supervisor can set a new one.'),
     h('div', { className: 'tools' }, searchField('pilotSearch', 'Search name, mobile or district', draw)),
     list,
   ];

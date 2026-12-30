@@ -245,6 +245,23 @@ export function confirmAction({ title, text, button, busy, danger, run }) {
   });
 }
 
+/** A pilot forgot the password: the supervisor or the admin sets a new one. `save` sends it. */
+export function newPilotPassword(pilot, save) {
+  dialog(`New password for ${pilot.name}`, (close) => {
+    const fields = passwordFields('newPassword', 'New password');
+    return form({
+      fields: () => fields,
+      content: [
+        h('p', { className: 'ask' }, `First make sure that it is really ${pilot.name} who asks: call ${phone(pilot.mobile)}. Then tell them the new password. They are logged out of the app and log in with it.`),
+        ...fields.map((item) => item.node),
+      ],
+      button: 'Set password',
+      busy: 'Saving…',
+      submit: async () => { await save(fields[0].value); close(); },
+    });
+  });
+}
+
 export function changePassword(path, changed) {
   dialog('Change password', (close) => {
     const current = field({ name: 'currentPassword', label: 'Current password', type: 'password', autocomplete: 'current-password' });

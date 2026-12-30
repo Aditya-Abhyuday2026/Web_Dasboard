@@ -1,7 +1,7 @@
 import { addPilot } from './add-pilot.js';
 import { combobox } from './combobox.js';
 import { facts, figure, incomePerMonth, inPhases, line, newDot, pilotChoice, pilotsFor, requestAbout, requestFacts, rupees, sidebar } from './panel.js';
-import { $, api, call, changePassword, confirmAction, day, dayTime, empty, h, phone, send, toast } from './ui.js';
+import { $, api, call, changePassword, confirmAction, day, dayTime, empty, h, newPilotPassword, phone, send, toast } from './ui.js';
 
 const POLL_MS = 15_000;
 const STAGES = { unassigned: 'To assign', waiting: 'Waiting for pilot', active: 'In progress', completed: 'Completed', cancelled: 'Cancelled' };
@@ -252,7 +252,10 @@ function pilotActions(pilot) {
     event.currentTarget.disabled = true;
     pilotStatus(pilot, 'ACTIVE', `${pilot.name} can work again`).catch((error) => { toast(error.message); renderPilots(); });
   };
+  const password = () => newPilotPassword(pilot, (newPassword) =>
+    pilotChange(() => send('PUT', `/api/pilots/${pilot.id}/password`, { newPassword }), `New password for ${pilot.name} saved`));
   return h('div', { className: 'actions' },
+    h('button', { type: 'button', className: 'plain', onclick: password }, 'Set new password'),
     h('button', { type: 'button', className: 'plain', onclick: pilot.stopped ? start : stop }, pilot.stopped ? 'Start again' : 'Stop'),
     h('button', { type: 'button', className: 'remove', onclick: remove }, 'Remove'));
 }

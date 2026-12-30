@@ -203,6 +203,8 @@ test('resets passwords, and stops and removes accounts with the right session', 
     assert.equal(reset.headers.get('set-cookie'), null);
     await call('PUT', `/api/pilots/${ID}/status`, '{"status":"STOPPED"}');
     await call('DELETE', `/api/pilots/${ID}`);
+    await call('PUT', `/api/pilots/${ID}/password`, '{"newPassword":"x"}');
+    await call('PUT', `/api/admin/pilots/${ID}/password`, '{"newPassword":"x"}');
     await call('DELETE', `/api/admin/supervisors/${ID}`);
     await call('POST', '/api/admin/notifications/remove', '{"items":[]}');
     await call('POST', '/api/admin/notifications/seen', '{"items":[]}');
@@ -213,15 +215,18 @@ test('resets passwords, and stops and removes accounts with the right session', 
     await call('POST', '/api/admin/password-reset', '{}');
     assert.equal((await call('PUT', `/api/pilots/${ID}/status`, '{}', 'text/plain')).status, 415);
     assert.equal((await call('POST', '/api/password-reset', '{}', 'text/plain')).status, 415);
+    assert.equal((await call('PUT', `/api/pilots/${ID}/password`, '{}', 'text/plain')).status, 415);
     assert.equal((await call('DELETE', `/api/pilots/${ID}/status`)).status, 404);
     for (let i = 0; i < 17; i += 1) await call('POST', '/api/password-reset/check', '{}');
     assert.equal((await call('POST', '/api/password-reset', '{}')).status, 429);
   });
-  assert.deepEqual(calls.slice(0, 12), [
+  assert.deepEqual(calls.slice(0, 14), [
     ['POST', '/password-reset/check', undefined, '{"mobile":"1"}'],
     ['POST', '/password-reset', undefined, '{"mobile":"1"}'],
     ['PUT', `/pilots/${ID}/status`, 'sup', '{"status":"STOPPED"}'],
     ['DELETE', `/pilots/${ID}`, 'sup', undefined],
+    ['PUT', `/pilots/${ID}/password`, 'sup', '{"newPassword":"x"}'],
+    ['PUT', `/admin/pilots/${ID}/password`, 'adm', '{"newPassword":"x"}'],
     ['DELETE', `/admin/supervisors/${ID}`, 'adm', undefined],
     ['POST', '/admin/notifications/remove', 'adm', '{"items":[]}'],
     ['POST', '/admin/notifications/seen', 'adm', '{"items":[]}'],

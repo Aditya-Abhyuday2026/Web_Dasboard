@@ -76,6 +76,8 @@ const RESET_ROUTES = Object.fromEntries(
 const LOGOUTS = { '/api/logout': SUPERVISOR, '/api/admin/logout': ADMIN };
 /** Stop, start and remove: PUT <account>/status and DELETE <account>. */
 const ACCOUNT = /^\/api\/(admin\/supervisors|pilots)\/([0-9a-f-]{36})(\/status)?$/;
+/** A new password for a pilot who forgot it, set by their supervisor or the admin. */
+const PILOT_PASSWORD = /^\/api\/((?:admin\/)?pilots\/[0-9a-f-]{36}\/password)$/;
 const CERTIFICATE = /^\/api\/admin\/certificates\/([0-9a-f-]{36})$/;
 
 /** Allows each address `limit` calls per 10 minutes. */
@@ -311,6 +313,13 @@ export function createDashboard({ backendUrl, apiKey, fetcher = fetch, ping = pi
         const formKey = req.headers['x-form-key'];
         if (!formKey) return send(401, failure('UNAUTHENTICATED', 'Send the form key as X-Form-Key.'));
         return await forward('/forms/responses', { method, body: await readText(req, 90_000), key: { 'X-Form-Key': formKey } });
+      }
+      const pilotPassword = method === 'PUT' && PILOT_PASSWORD.exec(url.pathname)?.[1];
+      if (pilotPassword) {
+        if (!type.startsWith('application/json')) return send(415, failure('BAD_REQUEST', 'Send JSON.'));
+        return await forward(`/supervisor/${pilotPassword}`, {
+          method, body: await readText(req, 2000), headers: session(pilotPassword.startsWith('admin/') ? ADMIN : SUPERVISOR),
+        });
       }
       const request = REQUEST.exec(url.pathname)?.[1];
       if (request && (method === 'PUT' || method === 'DELETE')) {

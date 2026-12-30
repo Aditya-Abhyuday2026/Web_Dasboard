@@ -35,6 +35,8 @@ Render can reach**.
   request then appears in the same admin list. If the pilot declines, it goes back to that list.
 - The numbers in both menus count only what was not opened yet. Opening the details lowers them; when
   the item changes, for example because a pilot declines, it counts again.
+- **Set new password** is for a pilot who forgot it: their supervisor (Pilots) or the admin (Pilots)
+  chooses a new one and tells the pilot, who is logged out everywhere.
 - **Stop temporarily** ends the login of a supervisor (admin panel) or pilot (Pilots section) until
   **Start again**. **Remove** deletes the account; a pilot with unfinished jobs cannot be removed.
 - The admin sets the **Help & Support number** of the mobile app under Profile.
