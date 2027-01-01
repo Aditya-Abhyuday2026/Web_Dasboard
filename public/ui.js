@@ -91,6 +91,11 @@ export function field({ name, label, help, optional, check: rule, options, type 
     name, node, input,
     get value() { return list ? list.value : type === 'file' ? input.files[0] : type === 'password' ? input.value : input.value.trim(); },
     set value(next) { (list || input).value = next; },
+    /** Empties a password and hides the next one again. */
+    clear() {
+      input.value = '';
+      if (show && input.type !== 'password') show.click();
+    },
     fail(message) {
       error.textContent = message || '';
       error.hidden = !message;
@@ -180,7 +185,8 @@ export async function upload(file, purpose) {
 
 /**
  * A form that checks its fields, then runs `submit(progress)`. `fields()` gives the current ones.
- * Backend errors go to the field they are about, others above the button.
+ * Backend errors go to the field they are about, others above the button. A password that the
+ * backend refused is emptied; it stays when there was no connection or the server failed.
  */
 export function form({ fields, content, button, busy, submit }) {
   const problem = h('p', { className: 'problem', role: 'alert', hidden: true });
@@ -209,7 +215,11 @@ export function form({ fields, content, button, busy, submit }) {
       });
       const others = (error.details ?? []).filter(({ field: name }) => !marked.some((item) => item.name === name));
       say(marked.length && !others.length ? 'Please correct the marked fields.' : others[0]?.message ?? error.message);
-      if (marked.length) toField(marked[0]);
+      const refused = error.status >= 400 && error.status < 500 && !error.details?.length
+        ? fields().filter((item) => item.input.autocomplete === 'current-password') : [];
+      for (const item of refused) item.clear();
+      const next = marked[0] ?? refused[0];
+      if (next) toField(next);
     } finally {
       clearTimeout(slow);
       action.disabled = false;
